@@ -80,3 +80,22 @@ describe('разрез у стены', () => {
     expect(p.doors[0]!.widthMm).toBe(740);
   });
 });
+
+describe('вид проёма', () => {
+  it('окно ↔ дверь, проход, вход — один на квартиру', async () => {
+    const { demoFlat, openingKind, setOpeningKind } = await import('../src/index.js');
+    const w = demoFlat.windows[0]!;
+    expect(openingKind(demoFlat, w.id)).toBe('window');
+    const p1 = setOpeningKind(demoFlat, w.id, 'balcony');
+    const d = p1.doors.find((x) => x.at === w.at)!;
+    expect(p1.windows.some((x) => x.id === w.id)).toBe(false);
+    expect(openingKind(p1, d.id)).toBe('balcony');
+    const p2 = setOpeningKind(p1, d.id, 'window');
+    expect(p2.windows).toHaveLength(demoFlat.windows.length);
+    const inner = demoFlat.doors.find((x) => !x.entrance && !x.portal)!;
+    expect(openingKind(demoFlat, inner.id)).toBe('door');
+    expect(openingKind(setOpeningKind(demoFlat, inner.id, 'opening'), inner.id)).toBe('opening');
+    const p3 = setOpeningKind(p1, d.id, 'entrance');
+    expect(p3.doors.filter((x) => x.entrance).map((x) => x.id)).toEqual([d.id]);
+  });
+});

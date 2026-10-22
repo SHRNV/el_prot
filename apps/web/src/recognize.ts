@@ -73,7 +73,7 @@ export interface RecognizeOutcome {
   /** Мебель, нарисованная на плане (как нашла модель; до проверки типов помещений). */
   furniture: WallFurniture[];
   /** Время каждого агента, с. */
-  agentSeconds: { areas: number; furniture: number; geometry: number; total: number };
+  agentSeconds: { areas: number; furniture: number; openings: number; geometry: number; total: number };
 }
 
 export async function recognizeUnderlay(u: Underlay & { kind: 'image' }, onProgress: (s: string) => void, signal?: AbortSignal): Promise<RecognizeOutcome> {
@@ -93,8 +93,8 @@ export async function recognizeUnderlay(u: Underlay & { kind: 'image' }, onProgr
   const dataUrl = model ? draw(img, 1280).toDataURL('image/jpeg', 0.92) : '';
   const askVlm: AskVlm | null = model ? (prompt) => ask(model!, dataUrl, prompt, signal) : null;
 
-  const state = { areas: '', furniture: '', geometry: '' };
-  const NAMES = { areas: 'площади', furniture: 'мебель', geometry: 'стены и помещения' } as const;
+  const state = { areas: '', furniture: '', openings: '', geometry: '' };
+  const NAMES = { areas: 'площади', furniture: 'мебель', openings: 'вход', geometry: 'стены и помещения' } as const;
   const show = () => onProgress(`Агенты: ${(Object.keys(state) as (keyof typeof state)[]).filter((k) => state[k]).map((k) => `${NAMES[k]} ${state[k]}`).join(' · ')}`);
   // Масштаб, заданный калибровкой, важнее оценок.
   const manual = u.calibrated ? u.widthMm / geo.width : undefined;

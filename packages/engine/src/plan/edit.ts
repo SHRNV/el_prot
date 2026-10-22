@@ -163,3 +163,59 @@ export function mergeRoomsInPlan(plan: Plan, keepId: string, dropId: string): Ed
   const polygon = cells.map((p) => ({ x: Math.round(x0 + p.x * g), y: Math.round(y0 + p.y * g) }));
   return { plan: rehome(plan, [A, B], [{ ...A, polygon }], [keepId, dropId]) };
 }
+
+// ---------------------------------------------------------------- проёмы: вид
+
+/** Вид проёма для проверки: дверь между помещениями, проход без двери, вход, балконная дверь, окно. */
+export type OpeningKind = 'door' | 'opening' | 'entrance' | 'balcony' | 'window';
+
+export const OPENING_NAMES: Record<OpeningKind, string> = {
+  door: 'Дверь', opening: 'Проход без двери', entrance: 'Входная дверь', balcony: 'Балконная дверь', window: 'Окно',
+};
+
+/** Помещения, на стенах которых лежит проём. */
+export function openingRooms(plan: Plan, at: Pt): Room[] {
+  return plan.rooms.filter((r) => wallOfPoint(r, at) !== undefined);
+}
+
+export function openingKind(plan: Plan, id: string): OpeningKind | undefined {
+  if (plan.windows.some((w) => w.id === id)) return 'window';
+  const d = plan.doors.find((x) => x.id === id);
+  if (!d) return undefined;
+  if (d.entrance) return 'entrance';
+  if (d.portal) return 'opening';
+  return openingRooms(plan, d.at).length < 2 ? 'balcony' : 'door';
+}
+
+const nextFree = (prefix: string, used: string[]) => {
+  let n = 1;
+  while (used.includes(`${prefix}${n}`)) n++;
+  return `${prefix}${n}`;
+};
+
+/**
+ * Сменить вид проёма. Окно ↔ дверь — проём переходит из списка в список (то же место и ширина);
+ * дверь открывается в помещение, на стене которого стоит (у двери между помещениями — в то же).
+ */
+export function setOpeningKind(plan: Plan, id: string, kind: OpeningKind): Plan {
+  const win = plan.windows.find((w) => w.id === id);
+  const door = plan.doors.find((d) => d.id === id);
+  const at = win?.at ?? door?.at;
+  const widthMm = win?.widthMm ?? door?.widthMm;
+  if (!at || widthMm === undefined) return plan;
+  const rooms = openingRooms(plan, at);
+  if (kind === 'window') {
+    if (win) return plan;
+    const w = { id: nextFree('W', plan.windows.map((x) => x.id)), at, widthMm, sillMm: 850, topMm: 2300 };
+    return { ...plan, doors: plan.doors.filter((d) => d.id !== id), windows: [...plan.windows, w] };
+  }
+  const base = door ?? { id: nextFree('D', plan.doors.map((x) => x.id)), at, widthMm, swingInto: rooms[0]?.id ?? 'outside', hinge: 'left' as const };
+  const next = { ...base, entrance: kind === 'entrance' || undefined, portal: kind === 'opening' || undefined };
+  if (!next.entrance) delete next.entrance;
+  if (!next.portal) delete next.portal;
+  // Вход один: прежний вход становится балконной дверью.
+  const doors = plan.doors
+    .filter((d) => d.id !== base.id)
+    .map((d) => (kind === 'entrance' && d.entrance ? (({ entrance, ...rest }) => rest)(d) : d));
+  return { ...plan, windows: plan.windows.filter((w) => w.id !== id), doors: [...doors, next] };
+}

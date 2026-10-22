@@ -1,7 +1,10 @@
 // Проверка распознанного плана: помещения, названия, типы и размеры. Пока пользователь не подтвердил,
 // мебель не придумываем: если она нарисована на плане — берём её, иначе расставим после подтверждения.
 
-import { areaM2, normalizePolygon, roomNeighborsOf, type Plan, type Room, type RoomType } from '@el-prot/engine';
+import {
+  OPENING_NAMES, areaM2, normalizePolygon, openingKind, openingRooms, roomNeighborsOf, setOpeningKind,
+  type OpeningKind, type Plan, type Room, type RoomType,
+} from '@el-prot/engine';
 import { useState } from 'react';
 import { ROOM_TYPES, furnitureLabel } from './project';
 
@@ -29,13 +32,20 @@ interface Props {
   /** Объединить: первое остаётся (название, тип), второе присоединяется. */
   onMerge: (keep: string, drop: string) => void;
   onAttach: (fragmentId: string, roomId: string) => void;
+  /** Проём, выделенный на плане. */
+  selectedOpening?: string;
+  onSelectOpening: (kind: 'door' | 'window', id: string) => void;
+  /** Правка плана (проёмы). */
+  onPlan: (p: Plan) => void;
+  /** Добавить проём кликом на плане — инструмент «Дверь» или «Окно». */
+  onAddOpening: (kind: 'door' | 'window') => void;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 const fmt = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
 
-export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, onRename, onType, onArea, splitting, onSplit, onMerge, onAttach, onConfirm, onCancel }: Props) {
+export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, onRename, onType, onArea, splitting, onSplit, onMerge, onAttach, selectedOpening, onSelectOpening, onPlan, onAddOpening, onConfirm, onCancel }: Props) {
   const [editArea, setEditArea] = useState<{ id: string; text: string } | null>(null);
   const commitArea = () => {
     if (!editArea) return;
@@ -122,6 +132,7 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
           </ul>
         </>
       )}
+      <Openings plan={plan} selected={selectedOpening} onSelect={onSelectOpening} onPlan={onPlan} onAdd={onAddOpening} />
       <p className="muted small">Масштаб {review.scale}. Контуры, двери и окна правятся на плане; лишнее помещение — выделите и Del.</p>
       {review.notes.length > 0 && <ul className="warns">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       <div className="review-actions">
@@ -129,5 +140,74 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
         <button onClick={onCancel} title="Закрыть проверку без расстановки мебели">Позже</button>
       </div>
     </div>
+  );
+}
+
+/** Двери и окна: вид, ширина, куда открывается, петли; удалить; добавить на плане. */
+function Openings({ plan, selected, onSelect, onPlan, onAdd }: {
+  plan: Plan; selected?: string;
+  onSelect: (kind: 'door' | 'window', id: string) => void;
+  onPlan: (p: Plan) => void;
+  onAdd: (kind: 'door' | 'window') => void;
+}) {
+  const list = [...plan.doors.map((d) => d.id), ...plan.windows.map((w) => w.id)];
+  const upd = (fn: (p: Plan) => void) => { const next = structuredClone(plan); fn(next); onPlan(next); };
+  return (
+    <>
+      <h4>Двери и окна</h4>
+      <p className="hint">Сверьте с планом: от дверей зависят выключатели (со стороны ручки), от окон — розетки в откосах. Наведите на строку — проём подсветится.</p>
+      <table className="review-table openings">
+        <thead><tr><th>Проём</th><th>Вид</th><th>мм</th><th /></tr></thead>
+        <tbody>
+          {list.map((id) => {
+            const kind = openingKind(plan, id)!;
+            const isWin = kind === 'window';
+            const d = plan.doors.find((x) => x.id === id);
+            const w = plan.windows.find((x) => x.id === id);
+            const at = (d ?? w)!.at;
+            const rooms = openingRooms(plan, at);
+            const where = rooms.length ? rooms.map((r) => r.name).join(' ↔ ') + (rooms.length < 2 && !isWin ? ' ↔ наружу' : '') : 'не на стене';
+            // Между двумя помещениями — дверь или проход; на наружной стене — вход, балкон, окно.
+            const kinds: OpeningKind[] = rooms.length >= 2 ? ['door', 'opening'] : ['entrance', 'balcony', 'window', 'opening'];
+            if (!kinds.includes(kind)) kinds.unshift(kind);
+            return (
+              <tr key={id} className={selected === id ? 'sel' : ''} onMouseEnter={() => onSelect(isWin ? 'window' : 'door', id)}>
+                <td>
+                  <b>{id}</b> <span className="muted small">{where}</span>
+                  {d && !d.portal && (
+                    <div className="room-edit">
+                      <select value={d.swingInto} aria-label="Открывается в" onChange={(e) => upd((p) => { p.doors.find((x) => x.id === id)!.swingInto = e.target.value; })}>
+                        {rooms.map((r) => <option key={r.id} value={r.id}>в {r.name.toLowerCase()}</option>)}
+                        {rooms.length < 2 && <option value="outside">наружу</option>}
+                      </select>
+                      <button type="button" title="Петли — смотрим из помещения, куда открывается" onClick={() => upd((p) => { const x = p.doors.find((y) => y.id === id)!; x.hinge = x.hinge === 'left' ? 'right' : 'left'; })}>
+                        петли {d.hinge === 'left' ? 'слева' : 'справа'}
+                      </button>
+                    </div>
+                  )}
+                </td>
+                <td>
+                  <select value={kind} aria-label="Вид" onChange={(e) => onPlan(setOpeningKind(plan, id, e.target.value as OpeningKind))}>
+                    {kinds.map((k) => <option key={k} value={k}>{OPENING_NAMES[k]}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <input className="area" inputMode="numeric" aria-label="Ширина, мм" defaultValue={(d ?? w)!.widthMm} key={`${id}-${(d ?? w)!.widthMm}`}
+                    onBlur={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 300 && v <= 6000) upd((p) => { const x = p.doors.find((y) => y.id === id) ?? p.windows.find((y) => y.id === id); if (x) x.widthMm = v; }); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+                </td>
+                <td>
+                  <button type="button" className="link danger" title="Удалить проём" onClick={() => upd((p) => { p.doors = p.doors.filter((x) => x.id !== id); p.windows = p.windows.filter((x) => x.id !== id); })}>✕</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="room-edit">
+        <button type="button" onClick={() => onAdd('door')} title="Кликните по стене на плане">+ Дверь</button>
+        <button type="button" onClick={() => onAdd('window')} title="Кликните по наружной стене на плане">+ Окно</button>
+      </div>
+    </>
   );
 }

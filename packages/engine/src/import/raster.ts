@@ -284,13 +284,12 @@ export function recognizeRaster(img: RasterImage, opts: RasterOptions = {}): Ras
     }
     return -1;
   };
-  for (const [l, b] of bboxes(gc.labels, gc.count, W).entries()) {
-    if (!b) continue;
+  // Перемычка l в рамке b → проём (outerOnly — только окно с рамой).
+  const consider = (l: number, b: Box, outerOnly: boolean) => {
     const w = b.x1 - b.x0 + 1;
     const h = b.y1 - b.y0 + 1;
     const horizontal = w >= h;
     const len = Math.max(w, h);
-    if (len < Tmin * 3 || Math.min(w, h) > Tmax * 1.6) continue;
     // Стороны: пробы в трёх точках вдоль проёма, по большинству.
     const sideA: number[] = [];
     const sideB: number[] = [];
@@ -321,9 +320,83 @@ export function recognizeRaster(img: RasterImage, opts: RasterOptions = {}): Ras
       if (n >= along * 0.6) lines++;
     }
     const at = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
-    if (ra >= 0 && rb >= 0 && ra !== rb) { if (len <= doorGap) openings.push({ kind: 'door', at, widthPx: len, horizontal, rooms: [ra, rb] }); }
-    else if ((ra >= 0 && rb === OUT) || (rb >= 0 && ra === OUT)) {
-      openings.push({ kind: lines > 0 ? 'window' : 'entrance', at, widthPx: len, horizontal, rooms: [Math.max(ra, rb)] });
+    if (ra >= 0 && rb >= 0 && ra !== rb) { if (len <= doorGap && !outerOnly) openings.push({ kind: 'door', at, widthPx: len, horizontal, rooms: [ra, rb] }); }
+    else if (((ra >= 0 && rb === OUT) || (rb >= 0 && ra === OUT)) && (lines > 0 || !outerOnly)) {
+      const room = Math.max(ra, rb);
+      // Блок «окно + балконная дверь»: стекло только на части длины, у одного края его нет — там дверь.
+      // Делим на окно и дверь без рамы (вход; в балконную дверь её превращает сверка проёмов).
+      if (lines > 0) {
+        const glass: boolean[] = [];
+        for (let u = horizontal ? b.x0 : b.y0; u <= (horizontal ? b.x1 : b.y1); u++) {
+          let g = false;
+          for (let t = (horizontal ? b.y0 : b.x0) + e0; t <= (horizontal ? b.y1 : b.x1) - e0 && !g; t++) {
+            const i = horizontal ? t * W + u : u * W + t;
+            g = gc.labels[i] === l && !!faint[i];
+          }
+          glass.push(g);
+        }
+        // Самый длинный участок без стекла; у края допускаем узкую кромку (сглаженный торец стены).
+        let d0 = -1;
+        let d1 = -2;
+        for (let i = 0; i < glass.length;) {
+          if (glass[i]) { i++; continue; }
+          let e = i;
+          while (e + 1 < glass.length && !glass[e + 1]) e++;
+          if (e - i > d1 - d0) [d0, d1] = [i, e];
+          i = e + 1;
+        }
+        const edge = Math.max(3, Math.round(Tmin * 0.6));
+        const run = d1 - d0 + 1;
+        const atEnd = d0 >= 0 && (d0 <= edge || d1 >= glass.length - 1 - edge);
+        if (atEnd && run >= Math.max(Tmin * 3, Tmax * 1.2, len * 0.25) && len - run >= len * 0.3) {
+          const u0 = horizontal ? b.x0 : b.y0;
+          // Дверь — от края до конца участка без стекла, окно — остальное.
+          const [p0, p1] = d0 <= edge ? [0, d1] : [d0, glass.length - 1];
+          const [q0, q1] = d0 <= edge ? [d1 + 1, glass.length - 1] : [0, d0 - 1];
+          const c = horizontal ? at.y : at.x;
+          const pt = (a: number, z: number) => (horizontal ? { x: u0 + (a + z) / 2, y: c } : { x: c, y: u0 + (a + z) / 2 });
+          openings.push({ kind: 'entrance', at: pt(p0, p1), widthPx: p1 - p0 + 1, horizontal, rooms: [room] });
+          openings.push({ kind: 'window', at: pt(q0, q1), widthPx: q1 - q0 + 1, horizontal, rooms: [room] });
+          return;
+        }
+      }
+      openings.push({ kind: lines > 0 ? 'window' : 'entrance', at, widthPx: len, horizontal, rooms: [room] });
+    }
+  };
+  const thick: [number, Box][] = [];
+  for (const [l, b] of bboxes(gc.labels, gc.count, W).entries()) {
+    if (!b) continue;
+    const w = b.x1 - b.x0 + 1;
+    const h = b.y1 - b.y0 + 1;
+    if (Math.max(w, h) < Tmin * 3) continue;
+    if (Math.min(w, h) > Tmax * 1.6) thick.push([l, b]);
+    else consider(l, b, false);
+  }
+  // Толстая перемычка — полоса окна, слипшаяся с длинными перемычками вдоль перегородок (уступ
+  // наружной стены у застройщика). Берём из неё ряды (столбцы) почти во всю ширину полосы — сами окна,
+  // и только окна с рамой: ни двери между помещениями, ни вход по таким кускам не ставим.
+  for (const [l, b] of thick) {
+    for (const horiz of [true, false]) {
+      const [t0, t1, u0, u1] = horiz ? [b.y0, b.y1, b.x0, b.x1] : [b.x0, b.x1, b.y0, b.y1];
+      const cnt: number[] = [];
+      for (let t = t0; t <= t1; t++) {
+        let n = 0;
+        for (let u = u0; u <= u1; u++) if (gc.labels[horiz ? t * W + u : u * W + t] === l) n++;
+        cnt.push(n);
+      }
+      const thr = Math.max(Tmin * 3, Math.max(...cnt) * 0.5);
+      for (let t = t0; t <= t1;) {
+        if (cnt[t - t0]! < thr) { t++; continue; }
+        let e = t;
+        while (e + 1 <= t1 && cnt[e + 1 - t0]! >= thr) e++;
+        let lo = u1;
+        let hi = u0;
+        for (let q = t; q <= e; q++) for (let u = u0; u <= u1; u++) if (gc.labels[horiz ? q * W + u : u * W + q] === l) { lo = Math.min(lo, u); hi = Math.max(hi, u); }
+        if (e - t + 1 <= Tmax * 1.6 && hi - lo + 1 > (e - t + 1) * 2) {
+          consider(l, horiz ? { x0: lo, y0: t, x1: hi, y1: e, n: 0 } : { x0: t, y0: lo, x1: e, y1: hi, n: 0 }, true);
+        }
+        t = e + 1;
+      }
     }
   }
   // Двери-засечки (БТИ): короткий штрих поперёк стены насквозь; линии стены через проём могут

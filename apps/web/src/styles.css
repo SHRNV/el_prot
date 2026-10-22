@@ -233,3 +233,5 @@ summary { cursor: pointer; font-weight: 600; }
 .canvas .ghost text { fill: #b06000; }
 .review .fragments li { margin: 4px 0; }
 .review .fragments select { font-size: 12px; width: auto; }
+.review .openings td:last-child { width: 24px; text-align: center; }
+.review .openings select { font-size: 12px; }

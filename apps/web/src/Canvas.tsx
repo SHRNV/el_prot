@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ceilingLightPlan, furnitureCenter, furnitureCorners, spotLightPlan, normalizePolygon, offsetPolygon, planSymbol, projectToWall, roomOpenings, roomWalls, wallByRef, wallPoint,
-  pointInPolygon, wallOfPoint, type ElectricPoint, type FurnitureType, type LightKind, type Plan, type Pt, type Room, type Routing,
+  pointInPolygon, wallOfPoint, type Door, type ElectricPoint, type FurnitureType, type LightKind, type Plan, type Pt, type Room, type Routing,
 } from '@el-prot/engine';
 import { FURNITURE, defaultKitchenItems, furnitureLabel, nextId } from './project';
 import type { Underlay } from './underlay';
@@ -468,6 +468,13 @@ export function Canvas(props: Props) {
       {/* Проёмы */}
       {plan.rooms.flatMap((room) => {
         const ops = roomOpenings(plan, room);
+        // Дверь рисуем со стороны помещения, куда она открывается; не лежит на его стене (ошибка
+        // распознавания) — со стороны того, на стене которого стоит, иначе её не увидеть и не исправить.
+        const drawHere = (d: Door) => {
+          if (d.swingInto === room.id) return true;
+          const into = plan.rooms.find((r) => r.id === d.swingInto);
+          return !(into && wallOfPoint(into, d.at)) && plan.rooms.find((r) => wallOfPoint(r, d.at))?.id === room.id;
+        };
         return roomWalls(room).flatMap((w) => (ops.get(w.index) ?? []).map((o) => {
           const a = wallPoint(w, o.fromMm, 0);
           const b = wallPoint(w, o.toMm, 0);
@@ -479,7 +486,7 @@ export function Canvas(props: Props) {
             return [cut, <line key={`${room.id}${o.id}`} data-hit="window" data-id={o.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={`win${selected ? ' sel' : ''}`} strokeWidth={stroke(selected ? 6 : 4)} />];
           }
           const d = o.door!;
-          if (d.swingInto !== room.id) return [cut];
+          if (!drawHere(d)) return [cut];
           const hingeAt = d.hinge === 'left' ? o.fromMm : o.toMm;
           const freeAt = d.hinge === 'left' ? o.toMm : o.fromMm;
           const h = wallPoint(w, hingeAt, 0);

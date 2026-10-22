@@ -153,7 +153,7 @@ export function App() {
       const scale = { manual: 'по вашей калибровке', areas: 'по подписанным площадям', dimensions: 'по размерным линиям', doors: 'приблизительно, по ширине дверей', default: 'не определён' }[r.scaleSource];
       const notes = [
         `Найдено за ${out.seconds.toFixed(0)} с: помещений ${r.rooms.length}, дверей ${r.doors.length}, окон ${r.windows.length}, предметов мебели ${out.furniture.length}.`,
-        `Агенты: площади ${out.agentSeconds.areas.toFixed(0)} с, мебель ${out.agentSeconds.furniture.toFixed(0)} с, стены и помещения ${out.agentSeconds.geometry.toFixed(1)} с — параллельно.`,
+        `Агенты: площади ${out.agentSeconds.areas.toFixed(0)} с, мебель ${out.agentSeconds.furniture.toFixed(0)} с, вход ${out.agentSeconds.openings.toFixed(0)} с, стены и помещения ${out.agentSeconds.geometry.toFixed(1)} с — параллельно.`,
         out.skewDeg ? `Скан был повёрнут на ${out.skewDeg.toFixed(1)}° — выровнял план и подложку.` : '',
         out.vlmSkipped ? `Подписи и мебель не прочитаны — ${out.vlmSkipped}. Названия и типы помещений задайте здесь.` : '',
         // Угаданные типы проверяются в самой таблице — список старых названий только путает.
@@ -437,6 +437,10 @@ export function App() {
                   onSplit={(id) => { setSplitTarget(id); setSelection({ kind: 'room', id }); setTool('split'); }}
                   onMerge={onMerge}
                   onAttach={onAttach}
+                  selectedOpening={selection?.kind === 'door' || selection?.kind === 'window' ? selection.id : undefined}
+                  onSelectOpening={(kind, id) => setSelection({ kind, id })}
+                  onPlan={(p) => h.commit({ ...project, plan: p })}
+                  onAddOpening={(kind) => setTool(kind)}
                   onConfirm={confirmReview}
                   onCancel={() => setReview(null)}
                 />

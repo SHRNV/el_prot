@@ -24,3 +24,4 @@ export * from './placement/furnish.js';
 export * from './import/furniture.js';
 export * from './plan/edit.js';
 export * from './import/pipeline.js';
+export * from './import/openings.js';

@@ -60,6 +60,8 @@ type Drag =
   | { t: 'vertex'; id: string; idx: number; orig: Plan }
   | { t: 'opening'; kind: 'door' | 'window'; id: string; orig: Plan }
   | { t: 'furn'; id: string; orig: Plan }
+  /** Растягивание мебели: hu — край вдоль стены (−1 левый, +1 правый), hv — от стены (−1 задний, +1 передний). */
+  | { t: 'furn-size'; id: string; hu: -1 | 0 | 1; hv: -1 | 0 | 1; orig: Plan }
   | { t: 'light'; id: string; orig: Plan }
   | { t: 'underlay'; last: Pt };
 
@@ -105,6 +107,12 @@ export function Canvas(props: Props) {
 
   const toModel = (e: { clientX: number; clientY: number }): Pt => {
     const svg = svgRef.current!;
+    // Матрица самого SVG: верна и когда пропорции окна и вида разошлись (план вписан с полями).
+    const ctm = svg.getScreenCTM();
+    if (ctm) {
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+      return { x: p.x, y: p.y };
+    }
     const r = svg.getBoundingClientRect();
     return { x: view.x + ((e.clientX - r.left) / r.width) * view.w, y: view.y + ((e.clientY - r.top) / r.height) * vh };
   };
@@ -272,6 +280,11 @@ export function Canvas(props: Props) {
           setDrag({ t: 'opening', kind: hit, id: hitId!, orig: plan });
           return;
         }
+        if (hit === 'furn-handle') {
+          props.onBegin();
+          setDrag({ t: 'furn-size', id: hitId!, hu: Number(target!.dataset.hu) as -1 | 0 | 1, hv: Number(target!.dataset.hv) as -1 | 0 | 1, orig: plan });
+          return;
+        }
         if (hit === 'furniture') {
           props.onSelect({ kind: 'furniture', id: hitId! });
           props.onBegin();
@@ -354,6 +367,32 @@ export function Canvas(props: Props) {
         const l = (next.lights ?? []).find((x) => x.id === drag.id);
         const room = l && next.rooms.find((r) => r.id === l.room);
         if (l && room) l.at = l.kind === 'wall' || l.kind === 'strip' ? onWall(room, m) : round({ x: Math.round(m.x / GRID) * GRID, y: Math.round(m.y / GRID) * GRID });
+        props.onLive(next);
+        return;
+      }
+      case 'furn-size': {
+        const next = structuredClone(drag.orig);
+        const f = next.furniture.find((x) => x.id === drag.id);
+        const room = f && next.rooms.find((r) => r.id === f.room);
+        if (!f || !room) return;
+        let w;
+        try { w = wallByRef(room, f.wall); } catch { return; }
+        const { posMm, offsetMm } = projectToWall(w, m);
+        const MIN = 100;
+        const r10 = (v: number) => Math.round(v / 10) * 10;
+        let left = f.centerMm - f.widthMm / 2;
+        let right = f.centerMm + f.widthMm / 2;
+        let back = f.offsetMm ?? 0;
+        let front = back + f.depthMm;
+        if (drag.hu < 0) left = clamp(r10(posMm), 0, right - MIN);
+        if (drag.hu > 0) right = clamp(r10(posMm), left + MIN, w.lengthMm);
+        if (drag.hv > 0) front = Math.max(back + MIN, r10(offsetMm));
+        if (drag.hv < 0) back = clamp(r10(offsetMm), 0, front - MIN);
+        f.centerMm = (left + right) / 2;
+        f.widthMm = right - left;
+        f.depthMm = front - back;
+        if (back > 0) f.offsetMm = back; else delete f.offsetMm;
+        resized(f);
         props.onLive(next);
         return;
       }
@@ -591,6 +630,36 @@ export function Canvas(props: Props) {
           </g>
         );
       })()}
+      {/* Ручки размера выбранной мебели: углы и середины рёбер */}
+      {(() => {
+        if (sel?.kind !== 'furniture' || props.tool !== 'select') return null;
+        const f = plan.furniture.find((x) => x.id === sel.id);
+        const room = f && plan.rooms.find((r) => r.id === f.room);
+        if (!f || !room) return null;
+        let w;
+        try { w = wallByRef(room, f.wall); } catch { return null; }
+        const pos = (u: number) => f.centerMm + (u * f.widthMm) / 2;
+        const off = (v: number) => (f.offsetMm ?? 0) + ((v + 1) * f.depthMm) / 2;
+        const r = font(5);
+        const sizing = drag?.t === 'furn-size' && drag.id === f.id;
+        const c = furnitureCenter(w, f);
+        return (
+          <g className="furn-handles">
+            {([-1, 0, 1] as const).flatMap((hu) => ([-1, 0, 1] as const).map((hv) => {
+              if (!hu && !hv) return null;
+              const p = wallPoint(w, pos(hu), off(hv));
+              // Курсор: вдоль стены / поперёк / по диагонали — по направлению стены на экране.
+              const horiz = Math.abs(w.dir.x) > 0.5;
+              const ax = hu && hv ? 'move' : (hu ? (horiz ? 'ew' : 'ns') : (horiz ? 'ns' : 'ew'));
+              return (
+                <rect key={`${hu}${hv}`} data-hit="furn-handle" data-id={f.id} data-hu={hu} data-hv={hv}
+                  x={p.x - r} y={p.y - r} width={2 * r} height={2 * r} className={`handle ${ax}`} strokeWidth={stroke(1)} />
+              );
+            }))}
+            {sizing && <text x={c.x} y={c.y + font(18)} fontSize={font(11)} textAnchor="middle" className="dim-text">{Math.round(f.widthMm)} × {Math.round(f.depthMm)}{f.offsetMm ? ` · от стены ${Math.round(f.offsetMm)}` : ''}</text>}
+          </g>
+        );
+      })()}
       {calib && hover && (
         <g className="calib">
           <line x1={calib.x} y1={calib.y} x2={snapPt(hover).x} y2={snapPt(hover).y} strokeWidth={stroke(2)} />
@@ -633,6 +702,14 @@ function fitView(plan: Plan, w: number, h: number): View {
 
 const pts = (ps: Pt[]) => ps.map((p) => `${p.x},${p.y}`).join(' ');
 const round = (p: Pt): Pt => ({ x: Math.round(p.x), y: Math.round(p.y) });
+/** После изменения размера: матрас кровати по ширине, модули гарнитура — в пределах новой ширины. */
+function resized(f: Plan['furniture'][number]): void {
+  if (f.type === 'bed' && f.opts) f.opts = { ...f.opts, mattressMm: Math.max(800, Math.round((f.widthMm - 100) / 100) * 100) };
+  if (f.type === 'kitchen' && f.opts?.items) {
+    f.opts = { ...f.opts, items: f.opts.items.filter((i) => i.fromMm < f.widthMm).map((i) => ({ ...i, widthMm: Math.min(i.widthMm, f.widthMm - i.fromMm) })).filter((i) => i.widthMm >= 150) };
+  }
+}
+
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), Math.max(a, b));
 
 function centroidOf(poly: Pt[]): Pt {

@@ -2,7 +2,7 @@
 // мебель не придумываем: если она нарисована на плане — берём её, иначе расставим после подтверждения.
 
 import {
-  OPENING_NAMES, areaM2, normalizePolygon, openingKind, openingRooms, roomNeighborsOf, setOpeningKind,
+  OPENING_NAMES, areaM2, normalizePolygon, openingKind, openingRooms, roomConnectivity, roomNeighborsOf, setOpeningKind,
   type OpeningKind, type Plan, type Room, type RoomType,
 } from '@el-prot/engine';
 import { useState } from 'react';
@@ -53,6 +53,8 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
     if (v > 0.5 && v < 1000) onArea(editArea.id, v);
     setEditArea(null);
   };
+  const conn = roomConnectivity(plan);
+  const lonely = new Set(conn.unreachable.map((r) => r.id));
   const furnOf = (id: string) => {
     const counts = new Map<string, number>();
     for (const f of plan.furniture) if (f.room === id && f.type !== 'panel') counts.set(furnitureLabel(f.type), (counts.get(furnitureLabel(f.type)) ?? 0) + 1);
@@ -86,6 +88,7 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
                 <td>
                   <input value={r.name} onChange={(e) => onRename(r.id, e.target.value)} aria-label="Название" />
                   <div className="muted small">{size}{furn ? ` · ${furn}` : ''}</div>
+                  {lonely.has(r.id) && <div className="warn small">Нет двери: от входа сюда не попасть</div>}
                   <div className="room-edit">
                     <button type="button" className={splitting === r.id ? 'on' : ''} onClick={() => onSplit(r.id)} title="Провести на плане линию разреза: двумя кликами поперёк помещения">
                       {splitting === r.id ? 'Кликните 2 точки на плане…' : 'Разделить'}
@@ -131,6 +134,13 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
             ))}
           </ul>
         </>
+      )}
+      {conn.noEntrance && <p className="warn small">Входная дверь не задана — укажите её в списке «Двери и окна» (вид «Входная дверь») или добавьте.</p>}
+      {conn.unreachable.length > 0 && (
+        <p className="warn small">
+          Не связаны с входом: {conn.unreachable.map((r) => r.name).join(', ')}. Добавьте дверь или проход («+ Дверь» и клик по стене)
+          или перетащите дверь на стену помещения — иначе выключатель у входа поставить некуда.
+        </p>
       )}
       <Openings plan={plan} selected={selectedOpening} onSelect={onSelectOpening} onPlan={onPlan} onAdd={onAddOpening} />
       <p className="muted small">Масштаб {review.scale}. Контуры, двери и окна правятся на плане; лишнее помещение — выделите и Del.</p>

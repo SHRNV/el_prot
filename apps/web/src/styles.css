@@ -235,3 +235,7 @@ summary { cursor: pointer; font-weight: 600; }
 .review .fragments select { font-size: 12px; width: auto; }
 .review .openings td:last-child { width: 24px; text-align: center; }
 .review .openings select { font-size: 12px; }
+.canvas .furn-handles .handle { fill: #fff; stroke: var(--accent, #2b6cff); vector-effect: non-scaling-stroke; }
+.canvas .furn-handles .handle.ew { cursor: ew-resize; }
+.canvas .furn-handles .handle.ns { cursor: ns-resize; }
+.canvas .furn-handles .handle.move { cursor: nwse-resize; }

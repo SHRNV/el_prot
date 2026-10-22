@@ -9,6 +9,7 @@ import {
 } from '../plan/geometry.js';
 import type { Door, LightKind, Plan, Pt, Room, WallFurniture } from '../plan/model.js';
 import { resolveBrief, type Brief } from '../plan/brief.js';
+import { roomConnectivity } from '../plan/connectivity.js';
 import {
   FRAME_STEP_MM, RULES, bedPoints, countertopSocketHeight, eyeLevel, multiPointSwitches, tvZone, type PointKind,
 } from './rules.js';
@@ -951,6 +952,10 @@ export function placePoints(plan: Plan): Placement {
   }
   placeNightLight(ctx);
   assignD(ctx);
+  // Помещение без двери или прохода — ошибка планировки: выключатель у входа поставить некуда.
+  for (const r of roomConnectivity(plan).unreachable) {
+    ctx.warnings.push({ room: r.id, text: 'Нет двери или прохода: помещение не связано с остальными — добавьте проём (инструмент «Дверь») или поставьте дверь на его стену' });
+  }
   return { points: ctx.points, lightGroups: ctx.lightGroups, warnings: ctx.warnings };
 }
 

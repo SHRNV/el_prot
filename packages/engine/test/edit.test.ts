@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { areaM2, demoFlat, designProject, mergeRoomsInPlan, roomNeighborsOf, splitRoomByLine, wallByRef, type Plan } from '../src/index.js';
+
+const supply = { phases: 1, allowedPowerKW: 15, earthing: 'TN-C-S', overheadInput: false, ZeOhm: 0.4 } as const;
+
+describe('разделить и объединить помещения', () => {
+  it('разрез по горизонтальной линии: две части, проход между ними, мебель на своих местах', () => {
+    const L = demoFlat.rooms.find((r) => r.type === 'living')!;
+    const xs = L.polygon.map((p) => p.x);
+    const ys = L.polygon.map((p) => p.y);
+    const y = Math.round((Math.min(...ys) + Math.max(...ys)) / 2);
+    const res = splitRoomByLine(demoFlat, L.id, { x: Math.min(...xs) - 200, y }, { x: Math.max(...xs) + 200, y: y + 50 });
+    expect(res.error).toBeUndefined();
+    const plan = res.plan!;
+    const parts = plan.rooms.filter((r) => r.id === L.id || r.name === 'Новое помещение');
+    expect(parts).toHaveLength(2);
+    expect(parts.reduce((s, r) => s + areaM2(r.polygon), 0)).toBeCloseTo(areaM2(L.polygon), 1);
+    const portal = plan.doors.find((d) => d.portal && d.swingInto === parts[1]!.id)!;
+    expect(portal.widthMm).toBeGreaterThan(2000);
+    // Мебель гостиной — в одной из частей, на существующей стене.
+    for (const f of plan.furniture.filter((f) => parts.some((p) => p.id === f.room))) {
+      const room = plan.rooms.find((r) => r.id === f.room)!;
+      expect(() => wallByRef(room, f.wall)).not.toThrow();
+    }
+    expect(designProject(plan, supply).placement.points.length).toBeGreaterThan(20);
+  });
+
+  it('разрез мимо помещения — ошибка', () => {
+    const L = demoFlat.rooms[0]!;
+    expect(splitRoomByLine(demoFlat, L.id, { x: -9000, y: -9000 }, { x: -8000, y: -9000 }).error).toBeTruthy();
+  });
+
+  it('объединение через перегородку: площадь — сумма с перегородкой, дверь между ними исчезает', () => {
+    const [a, b] = ['K', 'L'];
+    expect(roomNeighborsOf(demoFlat, a).map((r) => r.id)).toContain(b);
+    const before = demoFlat.doors.length;
+    const res = mergeRoomsInPlan(demoFlat, a, b);
+    expect(res.error).toBeUndefined();
+    const plan = res.plan!;
+    expect(plan.rooms.some((r) => r.id === b)).toBe(false);
+    const A = (p: Plan, id: string) => areaM2(p.rooms.find((r) => r.id === id)!.polygon);
+    expect(A(plan, a)).toBeGreaterThanOrEqual(A(demoFlat, a) + A(demoFlat, b) - 0.1);
+    expect(A(plan, a)).toBeLessThan(A(demoFlat, a) + A(demoFlat, b) + 2);
+    expect(plan.doors.length).toBeLessThanOrEqual(before);
+    expect(plan.furniture.every((f) => f.room !== b)).toBe(true);
+    expect(designProject(plan, supply).placement.points.length).toBeGreaterThan(20);
+  });
+
+  it('несоседние помещения не объединяются', () => {
+    const far = demoFlat.rooms.map((r) => r.id).find((id) => id !== 'K' && !roomNeighborsOf(demoFlat, 'K').some((n) => n.id === id));
+    if (far) expect(mergeRoomsInPlan(demoFlat, 'K', far).error).toBeTruthy();
+  });
+
+  it('разрез и обратное объединение возвращают площадь', () => {
+    const B = demoFlat.rooms.find((r) => r.id === 'B')!;
+    const xs = B.polygon.map((p) => p.x);
+    const ys = B.polygon.map((p) => p.y);
+    const x = Math.round((Math.min(...xs) + Math.max(...xs)) / 2);
+    const s = splitRoomByLine(demoFlat, 'B', { x, y: Math.min(...ys) }, { x, y: Math.max(...ys) }).plan!;
+    const other = s.rooms.find((r) => r.name === 'Новое помещение')!;
+    const m = mergeRoomsInPlan(s, 'B', other.id).plan!;
+    expect(areaM2(m.rooms.find((r) => r.id === 'B')!.polygon)).toBeCloseTo(areaM2(B.polygon), 1);
+  });
+});
+
+describe('разрез у стены', () => {
+  it('линия в 10 см от угла прилипает к нему: проход — между стенами, без щепки', async () => {
+    const { splitRoomByLine, areaM2 } = await import('../src/index.js');
+    // Г-образная прихожая с кухней: коридор 2457…3298 вдоль санузла, кухня ниже 3847.
+    const hall = { id: 'H', name: 'Прихожая', type: 'hall' as const, polygon: [
+      { x: 883, y: 432 }, { x: 3298, y: 432 }, { x: 3298, y: 5913 }, { x: 1082, y: 5913 },
+      { x: 1082, y: 3847 }, { x: 2457, y: 3847 }, { x: 2457, y: 1923 }, { x: 883, y: 1923 },
+    ] };
+    const plan = { ...demoFlat, rooms: [hall], doors: [], windows: [], furniture: [], lights: [], panelAt: undefined };
+    const res = splitRoomByLine(plan, 'H', { x: 2300, y: 3940 }, { x: 3400, y: 3950 });
+    const p = res.plan!;
+    const kitchen = p.rooms.find((r) => r.id !== 'H')!;
+    expect(Math.min(...kitchen.polygon.map((q) => q.y))).toBe(3847);
+    expect(areaM2(kitchen.polygon)).toBeCloseTo(2.216 * 2.066, 2);
+    expect(p.doors[0]!.widthMm).toBe(740);
+  });
+});

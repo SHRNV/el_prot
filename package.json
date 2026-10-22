@@ -1,0 +1,18 @@
+{
+  "name": "el-prot",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test -w @el-prot/engine",
+    "typecheck": "npm run typecheck -w @el-prot/engine && npm run typecheck -w @el-prot/web",
+    "demo": "npm run demo -w @el-prot/engine",
+    "flat": "npm run flat -w @el-prot/engine",
+    "web": "npm run dev -w @el-prot/web",
+    "eval": "npm run eval -w @el-prot/engine --",
+    "dataset": "python3 tools/dataset/gen_synth.py && python3 tools/dataset/gen_synth.py --layouts 12 --seed 777 --out datasets/synth-holdout",
+    "eval:holdout": "npm run eval -w @el-prot/engine -- --dir datasets/synth-holdout"
+  }
+}

@@ -1,0 +1,398 @@
+{
+ "generator": "tools/dataset/gen_synth.py",
+ "seed": 2026,
+ "items": [
+  {
+   "id": "L01-developer",
+   "style": "developer",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-bti",
+   "style": "bti",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-gray",
+   "style": "gray",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-color",
+   "style": "color",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-scan",
+   "style": "scan",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-outline",
+   "style": "outline",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L01-bare",
+   "style": "bare",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L02-developer",
+   "style": "developer",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-bti",
+   "style": "bti",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-gray",
+   "style": "gray",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-color",
+   "style": "color",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-scan",
+   "style": "scan",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-outline",
+   "style": "outline",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L02-bare",
+   "style": "bare",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 5
+  },
+  {
+   "id": "L03-developer",
+   "style": "developer",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-bti",
+   "style": "bti",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-gray",
+   "style": "gray",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-color",
+   "style": "color",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-scan",
+   "style": "scan",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-outline",
+   "style": "outline",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L03-bare",
+   "style": "bare",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-developer",
+   "style": "developer",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-bti",
+   "style": "bti",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-gray",
+   "style": "gray",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-color",
+   "style": "color",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-scan",
+   "style": "scan",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-outline",
+   "style": "outline",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L04-bare",
+   "style": "bare",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 4
+  },
+  {
+   "id": "L05-developer",
+   "style": "developer",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-bti",
+   "style": "bti",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-gray",
+   "style": "gray",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-color",
+   "style": "color",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-scan",
+   "style": "scan",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-outline",
+   "style": "outline",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L05-bare",
+   "style": "bare",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L06-developer",
+   "style": "developer",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-bti",
+   "style": "bti",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-gray",
+   "style": "gray",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-color",
+   "style": "color",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-scan",
+   "style": "scan",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-outline",
+   "style": "outline",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L06-bare",
+   "style": "bare",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 6
+  },
+  {
+   "id": "L07-developer",
+   "style": "developer",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-bti",
+   "style": "bti",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-gray",
+   "style": "gray",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-color",
+   "style": "color",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-scan",
+   "style": "scan",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-outline",
+   "style": "outline",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L07-bare",
+   "style": "bare",
+   "rooms": 7,
+   "doors": 7,
+   "windows": 4
+  },
+  {
+   "id": "L08-developer",
+   "style": "developer",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-bti",
+   "style": "bti",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-gray",
+   "style": "gray",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-color",
+   "style": "color",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-scan",
+   "style": "scan",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-outline",
+   "style": "outline",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  },
+  {
+   "id": "L08-bare",
+   "style": "bare",
+   "rooms": 5,
+   "doors": 5,
+   "windows": 5
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import {
-  areaM2, doorRooms, perimeterMm, roomWalls,
+  areaM2, cleanPolygon, doorRooms, perimeterMm, roomWalls, simplifyRoom,
   type Door, type KitchenItem, type LightKind, type Plan, type PlanLight, type Room, type RoomType, type WallFurniture, type Window,
 } from '@el-prot/engine';
 import type { Selection } from './Canvas';
@@ -47,7 +47,16 @@ export function Inspector({ project, mode, selection, onCommit, onSelect }: Prop
         <Check label="Тёплый пол с терморегулятором" checked={!!r.floorHeating} onChange={(v) => upd((x) => { x.floorHeating = v; })} />
         {pro && <Field label="Высота потолка, мм"><Num value={r.ceilingMm ?? plan.ceilingMm} onChange={(v) => upd((x) => { x.ceilingMm = v === plan.ceilingMm ? undefined : v; })} /></Field>}
         <p className="hint">{areaM2(r.polygon).toFixed(1)} м², периметр {(perimeterMm(r.polygon) / 1000).toFixed(1)} м. Стены: {roomWalls(r).map((w) => `${w.letter}${w.endLetter} ${Math.round(w.lengthMm)}`).join(', ')}.</p>
-        <p className="hint">Перетащите помещение или его вершины. Углы обозначены буквами по часовой стрелке от левого верхнего.</p>
+        <p className="hint">Перетащите помещение или его вершины; двойной клик по вершине — удалить её. Углы обозначены буквами по часовой стрелке от левого верхнего.</p>
+        {(() => {
+          const extra = r.polygon.length - cleanPolygon(r.polygon).length;
+          return (
+            <button type="button" disabled={!extra} title="Убрать повторы и точки на прямой между соседними углами (лишние клики при обводке)"
+              onClick={() => onCommit({ ...project, plan: simplifyRoom(project.plan, r.id).plan })}>
+              {extra ? `Убрать лишние вершины (${extra})` : 'Лишних вершин нет'}
+            </button>
+          );
+        })()}
       </Section>
     );
   }

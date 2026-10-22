@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ceilingLightPlan, furnitureCenter, furnitureCorners, spotLightPlan, normalizePolygon, offsetPolygon, planSymbol, projectToWall, roomOpenings, roomWalls, wallByRef, wallPoint,
-  pointInPolygon, wallOfPoint, type Door, type ElectricPoint, type FurnitureType, type LightKind, type Plan, type Pt, type Room, type Routing,
+  pointInPolygon, removeRoomVertex, wallOfPoint, type Door, type ElectricPoint, type FurnitureType, type LightKind, type Plan, type Pt, type Room, type Routing,
 } from '@el-prot/engine';
 import { FURNITURE, defaultKitchenItems, furnitureLabel, nextId } from './project';
 import type { Underlay } from './underlay';
@@ -77,6 +77,8 @@ export function Canvas(props: Props) {
   const [draft, setDraft] = useState<Pt[]>([]);
   const [calib, setCalib] = useState<Pt | null>(null);
   const fitted = useRef(false);
+  /** Последнее нажатие на вершину — для двойного клика (удалить вершину). */
+  const lastVertex = useRef<{ id: string; idx: number; t: number } | null>(null);
 
   // Черновик многоугольника сбрасывается при смене инструмента.
   useEffect(() => { if (props.tool !== 'poly') setDraft([]); if (props.tool !== 'calibrate' && props.tool !== 'split') setCalib(null); }, [props.tool]);
@@ -270,6 +272,17 @@ export function Canvas(props: Props) {
           return;
         }
         if (hit === 'vertex' && props.selection?.kind === 'room') {
+          // Второе нажатие на ту же вершину за 400 мс — удалить её (двойной клик).
+          const idx = Number(target!.dataset.idx);
+          const last = lastVertex.current;
+          lastVertex.current = { id: props.selection.id, idx, t: performance.now() };
+          if (last && last.id === props.selection.id && last.idx === idx && performance.now() - last.t < 400) {
+            lastVertex.current = null;
+            const res = removeRoomVertex(plan, props.selection.id, idx);
+            if (res.plan) props.onCommit(res.plan);
+            else alert(res.error);
+            return;
+          }
           props.onBegin();
           setDrag({ t: 'vertex', id: props.selection.id, idx: Number(target!.dataset.idx), orig: plan });
           return;
@@ -399,6 +412,9 @@ export function Canvas(props: Props) {
       case 'furn': {
         const next = structuredClone(drag.orig);
         const f = next.furniture.find((x) => x.id === drag.id)!;
+        // Над другим помещением — переезжает туда (к его ближайшей стене); вне помещений — остаётся в своём.
+        const over = next.rooms.find((r) => pointInPolygon(m, normalizePolygon(r.polygon)));
+        if (over && over.id !== f.room) f.room = over.id;
         const room = next.rooms.find((r) => r.id === f.room)!;
         const w = nearestWallOfRoom(room, m);
         if (w) {
@@ -608,7 +624,9 @@ export function Canvas(props: Props) {
       </g>
       {/* Вершины выбранного помещения */}
       {sel?.kind === 'room' && plan.rooms.find((r) => r.id === sel.id)?.polygon.map((v, i) => (
-        <rect key={i} data-hit="vertex" data-idx={i} x={v.x - font(5)} y={v.y - font(5)} width={font(10)} height={font(10)} className="vertex" strokeWidth={stroke(1)} />
+        <rect key={i} data-hit="vertex" data-idx={i} x={v.x - font(5)} y={v.y - font(5)} width={font(10)} height={font(10)} className="vertex" strokeWidth={stroke(1)}>
+          <title>Тянуть — сдвинуть угол; двойной клик — удалить вершину</title>
+        </rect>
       ))}
       {drag?.t === 'draw' && (
         <rect x={Math.min(drag.a.x, drag.b.x)} y={Math.min(drag.a.y, drag.b.y)} width={Math.abs(drag.b.x - drag.a.x)} height={Math.abs(drag.b.y - drag.a.y)} className="draft" strokeWidth={stroke(1.5)} />

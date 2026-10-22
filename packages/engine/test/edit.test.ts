@@ -99,3 +99,27 @@ describe('вид проёма', () => {
     expect(p3.doors.filter((x) => x.entrance).map((x) => x.id)).toEqual([d.id]);
   });
 });
+
+describe('вершины помещения', () => {
+  it('лишние вершины на прямой и повторы убираются, мебель остаётся на стенах', async () => {
+    const { demoFlat, simplifyRoom, wallByRef, areaM2, removeRoomVertex } = await import('../src/index.js');
+    const B = demoFlat.rooms.find((r) => r.id === 'B')!;
+    const [a, b] = [B.polygon[0]!, B.polygon[1]!];
+    // Две лишние точки на верхней стене и повтор угла.
+    const noisy = [a, { x: a.x + 1000, y: a.y }, { x: a.x + 1000, y: a.y + 3 }, { x: a.x + 2000, y: a.y }, b, b, ...B.polygon.slice(2)];
+    const plan = { ...demoFlat, rooms: demoFlat.rooms.map((r) => (r.id === 'B' ? { ...r, polygon: noisy } : r)) };
+    const res = simplifyRoom(plan, 'B');
+    expect(res.removed).toBe(4);
+    const nb = res.plan.rooms.find((r) => r.id === 'B')!;
+    expect(nb.polygon).toHaveLength(B.polygon.length);
+    expect(areaM2(nb.polygon)).toBeCloseTo(areaM2(B.polygon), 3);
+    for (const f of res.plan.furniture.filter((x) => x.room === 'B')) expect(() => wallByRef(nb, f.wall)).not.toThrow();
+    // Удаление вершины: треугольник ещё можно, меньше — нет.
+    const r1 = removeRoomVertex(demoFlat, 'B', 0);
+    expect(r1.plan!.rooms.find((r) => r.id === 'B')!.polygon).toHaveLength(B.polygon.length - 1);
+    expect(removeRoomVertex(r1.plan!, 'B', 0).error).toBeTruthy();
+    // Мебель удалённого угла не пропадает — встаёт к ближайшей стене.
+    const before = demoFlat.furniture.filter((x) => x.room === 'B').map((x) => x.id).sort();
+    expect(r1.plan!.furniture.filter((x) => x.room === 'B').map((x) => x.id).sort()).toEqual(before);
+  });
+});

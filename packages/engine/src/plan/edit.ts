@@ -36,18 +36,22 @@ function rehome(plan: Plan, old: Room[], fresh: Room[], dropDoorsBetween?: [stri
     let anchor: Pt;
     try { anchor = wallPoint(wallByRef(was, f.wall), f.centerMm, 0); } catch { return []; }
     const inner = (() => { try { return wallPoint(wallByRef(was, f.wall), f.centerMm, (f.offsetMm ?? 0) + f.depthMm / 2); } catch { return anchor; } })();
-    const target = roomAt(fresh, inner) ?? roomAt(fresh, anchor);
+    // Помещение заменено одно (новый контур) — мебель остаётся в нём, даже если её угол срезан.
+    const target = roomAt(fresh, inner) ?? roomAt(fresh, anchor) ?? (fresh.length === 1 ? fresh[0] : undefined);
     if (!target) return [];
-    // Ближайшая стена нового помещения к точке крепления.
-    let best: { letter: string; pos: number; d: number } | undefined;
+    // Ближайшая стена нового помещения к точке крепления (расстояние до отрезка стены): мебель не
+    // теряется, даже если её стену убрали; не помещается по ширине — сужается до стены.
+    let best: { letter: string; pos: number; len: number; d: number } | undefined;
     for (const w of roomWalls(target)) {
       const { posMm, offsetMm } = projectToWall(w, anchor);
-      if (posMm < -50 || posMm > w.lengthMm + 50) continue;
-      const d = Math.abs(offsetMm);
-      if (!best || d < best.d) best = { letter: w.letter, pos: Math.min(Math.max(posMm, f.widthMm / 2), w.lengthMm - f.widthMm / 2), d };
+      const along = Math.max(0, -posMm, posMm - w.lengthMm);
+      const d = Math.hypot(along, offsetMm);
+      if (!best || d < best.d) best = { letter: w.letter, pos: posMm, len: w.lengthMm, d };
     }
     if (!best) return [];
-    return [{ ...f, room: target.id, wall: best.letter, centerMm: Math.round(best.pos) }];
+    const widthMm = Math.min(f.widthMm, Math.round(best.len));
+    const centerMm = Math.round(Math.min(Math.max(best.pos, widthMm / 2), best.len - widthMm / 2));
+    return [{ ...f, room: target.id, wall: best.letter, centerMm, widthMm }];
   });
   const lights = plan.lights?.map((l) => (oldIds.has(l.room) ? { ...l, room: roomAt(fresh, l.at)?.id ?? l.room } : l));
   const doors = plan.doors.flatMap((d) => {
@@ -218,4 +222,56 @@ export function setOpeningKind(plan: Plan, id: string, kind: OpeningKind): Plan 
     .filter((d) => d.id !== base.id)
     .map((d) => (kind === 'entrance' && d.entrance ? (({ entrance, ...rest }) => rest)(d) : d));
   return { ...plan, windows: plan.windows.filter((w) => w.id !== id), doors: [...doors, next] };
+}
+
+// ---------------------------------------------------------------- контур помещения: вершины
+
+/** Новый контур помещения; мебель — к ближайшим стенам нового контура (буквы стен сменились). */
+export function setRoomPolygon(plan: Plan, roomId: string, polygon: Pt[]): Plan {
+  const room = plan.rooms.find((r) => r.id === roomId);
+  if (!room) return plan;
+  const next = rehome(plan, [room], [{ ...room, polygon }]);
+  // rehome ставит изменённое помещение в конец списка — возвращаем на место.
+  return { ...next, rooms: plan.rooms.map((r) => next.rooms.find((x) => x.id === r.id)!) };
+}
+
+/** Удалить вершину контура (номер — как в room.polygon). Остаётся не меньше трёх и площадь от 0,5 м². */
+export function removeRoomVertex(plan: Plan, roomId: string, idx: number): EditResult {
+  const room = plan.rooms.find((r) => r.id === roomId);
+  if (!room) return { error: 'Нет такого помещения' };
+  if (room.polygon.length <= 3) return { error: 'У помещения не может быть меньше трёх углов' };
+  const polygon = room.polygon.filter((_, i) => i !== idx);
+  if (m2(polygon) < 0.5) return { error: 'После удаления вершины помещение слишком мало' };
+  return { plan: setRoomPolygon(plan, roomId, polygon) };
+}
+
+/**
+ * Лишние вершины: повторы (ближе 10 мм) и точки на прямой между соседями (отклонение до 10 мм) —
+ * остаются от лишних кликов при обводке и от распознавания.
+ */
+export function cleanPolygon(poly: Pt[], tolMm = 10): Pt[] {
+  let res = poly.filter((p, i) => { const q = poly[(i + 1) % poly.length]!; return Math.hypot(p.x - q.x, p.y - q.y) >= tolMm; });
+  for (let changed = true; changed && res.length > 3;) {
+    changed = false;
+    for (let i = 0; i < res.length; i++) {
+      const a = res[(i - 1 + res.length) % res.length]!;
+      const p = res[i]!;
+      const b = res[(i + 1) % res.length]!;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const dev = len ? Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len : 0;
+      // На прямой и между соседями (не «зубец» назад).
+      const between = (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y) >= 0;
+      if (dev <= tolMm && between) { res = res.filter((_, j) => j !== i); changed = true; break; }
+    }
+  }
+  return res;
+}
+
+/** Убрать лишние вершины помещения; сколько убрано. */
+export function simplifyRoom(plan: Plan, roomId: string): { plan: Plan; removed: number } {
+  const room = plan.rooms.find((r) => r.id === roomId);
+  if (!room) return { plan, removed: 0 };
+  const polygon = cleanPolygon(room.polygon);
+  const removed = room.polygon.length - polygon.length;
+  return { plan: removed ? setRoomPolygon(plan, roomId, polygon) : plan, removed };
 }

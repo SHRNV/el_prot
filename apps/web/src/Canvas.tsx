@@ -43,6 +43,8 @@ interface Props {
   onSplitLine?: (a: Pt, b: Pt) => void;
   /** Сменился — вписать план в окно (после распознавания, открытия файла). */
   fitKey?: number;
+  /** Точки, появившиеся после последней правки (ответ анкеты) — пульсирующее кольцо. */
+  flash?: Set<string>;
   /** Отброшенные при распознавании куски — пунктиром, не часть плана. */
   ghosts?: { id: string; name: string; polygon: Pt[] }[];
   onUnderlayMove?: (d: Pt, done: boolean) => void;
@@ -83,7 +85,9 @@ export function Canvas(props: Props) {
   // Черновик многоугольника сбрасывается при смене инструмента.
   useEffect(() => { if (props.tool !== 'poly') setDraft([]); if (props.tool !== 'calibrate' && props.tool !== 'split') setCalib(null); }, [props.tool]);
   useEffect(() => {
-    if (props.fitKey) setView(fitView(plan, size.w, size.h));
+    const u = props.underlay;
+    const corners = u && u.kind === 'image' ? [{ x: u.x, y: u.y }, { x: u.x + u.widthMm, y: u.y + u.heightMm }] : [];
+    if (props.fitKey) setView(fitView(plan, size.w, size.h, corners));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.fitKey]);
 
@@ -578,7 +582,7 @@ export function Canvas(props: Props) {
       )}
       {props.ghosts?.map((g) => (
         <g key={g.id} className="ghost">
-          <polygon points={pts(g.polygon)} strokeWidth={stroke(1.2)} />
+          <polygon points={pts(g.polygon)} strokeWidth={stroke(1.2)} strokeDasharray={`${stroke(6)} ${stroke(4)}`} />
           <text x={g.polygon.reduce((s, p) => s + p.x, 0) / g.polygon.length} y={g.polygon.reduce((s, p) => s + p.y, 0) / g.polygon.length} fontSize={font(10)} textAnchor="middle">{g.name}</text>
         </g>
       ))}
@@ -622,6 +626,21 @@ export function Canvas(props: Props) {
           return <text key={`l${p.id}`} x={o.x} y={o.y} fontSize={font(8.5)} className="pt-label" textAnchor="middle">{p.id.split('.')[1]}</text>;
         })}
       </g>
+      {/* Новые точки после правки — кольцо на пару секунд */}
+      {props.flash && props.flash.size > 0 && (
+        <g className="flash-rings">
+          {visible.filter((p) => props.flash!.has(p.id)).map((p) => {
+            let at = p.ceiling;
+            if (!at) {
+              const room = plan.rooms.find((r) => r.id === p.room);
+              const w = room && p.wall !== undefined ? roomWalls(room)[p.wall] : undefined;
+              if (!w || p.posMm === undefined) return null;
+              at = wallPoint(w, p.posMm, p.reveal ? -WALL * 1.2 : font(6));
+            }
+            return <circle key={p.id} cx={at.x} cy={at.y} r={font(14)} className="flash-ring" strokeWidth={stroke(2.5)} />;
+          })}
+        </g>
+      )}
       {/* Вершины выбранного помещения */}
       {sel?.kind === 'room' && plan.rooms.find((r) => r.id === sel.id)?.polygon.map((v, i) => (
         <rect key={i} data-hit="vertex" data-idx={i} x={v.x - font(5)} y={v.y - font(5)} width={font(10)} height={font(10)} className="vertex" strokeWidth={stroke(1)}>
@@ -706,8 +725,9 @@ function Grid({ view, vh, k }: { view: View; vh: number; k: number }) {
 
 // ------------------------------------------------------------ геометрия редактора
 
-function fitView(plan: Plan, w: number, h: number): View {
-  const all = plan.rooms.flatMap((r) => r.polygon);
+function fitView(plan: Plan, w: number, h: number, extra: Pt[] = []): View {
+  // Помещений нет — вписываем подложку (шаги «План», «Масштаб»).
+  const all = plan.rooms.length ? plan.rooms.flatMap((r) => r.polygon) : extra;
   if (all.length === 0) return { x: -1000, y: -1000, w: 14000 };
   const minX = Math.min(...all.map((p) => p.x)) - 1200;
   const minY = Math.min(...all.map((p) => p.y)) - 1200;

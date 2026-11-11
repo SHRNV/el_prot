@@ -40,12 +40,15 @@ interface Props {
   /** Добавить проём кликом на плане — инструмент «Дверь» или «Окно». */
   onAddOpening: (kind: 'door' | 'window') => void;
   onConfirm: () => void;
-  onCancel: () => void;
+  /** Закрыть без подтверждения (в мастере нет — там «Назад» и шаги). */
+  onCancel?: () => void;
+  /** Текст кнопки подтверждения (в мастере — «Далее: анкета»). */
+  confirmLabel?: string;
 }
 
 const fmt = (v: number, d = 1) => v.toFixed(d).replace('.', ',');
 
-export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, onRename, onType, onArea, splitting, onSplit, onMerge, onAttach, selectedOpening, onSelectOpening, onPlan, onAddOpening, onConfirm, onCancel }: Props) {
+export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, onRename, onType, onArea, splitting, onSplit, onMerge, onAttach, selectedOpening, onSelectOpening, onPlan, onAddOpening, onConfirm, onCancel, confirmLabel }: Props) {
   const [editArea, setEditArea] = useState<{ id: string; text: string } | null>(null);
   const commitArea = () => {
     if (!editArea) return;
@@ -146,8 +149,8 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
       <p className="muted small">Масштаб {review.scale}. Контуры, двери и окна правятся на плане; лишнее помещение — выделите и Del.</p>
       {review.notes.length > 0 && <ul className="warns">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       <div className="review-actions">
-        <button className="primary" onClick={onConfirm}>{review.drawn ? 'Всё верно — дополнить мебель' : 'Всё верно — расставить мебель'}</button>
-        <button onClick={onCancel} title="Закрыть проверку без расстановки мебели">Позже</button>
+        <button className="primary" onClick={onConfirm}>{confirmLabel ?? (review.drawn ? 'Всё верно — дополнить мебель' : 'Всё верно — расставить мебель')}</button>
+        {onCancel && <button onClick={onCancel} title="Закрыть проверку без расстановки мебели">Позже</button>}
       </div>
     </div>
   );

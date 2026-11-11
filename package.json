@@ -14,5 +14,8 @@
     "eval": "npm run eval -w @el-prot/engine --",
     "dataset": "python3 tools/dataset/gen_synth.py && python3 tools/dataset/gen_synth.py --layouts 12 --seed 777 --out datasets/synth-holdout",
     "eval:holdout": "npm run eval -w @el-prot/engine -- --dir datasets/synth-holdout"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2"
   }
 }

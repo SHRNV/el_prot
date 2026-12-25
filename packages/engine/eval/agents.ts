@@ -66,8 +66,40 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith('.png')).sort()) {
   if (only && id !== only) continue;
   const gt = gtAll[id];
   const png = readFileSync(join(dir, f));
-  const out = await recognizePlan(decodePng(png), cachedAsk(id, png));
+  // Подсказка модели сегментации: серая карта классов 0 пол, 1 стена, 2 окно, 3 дверь (--hints папка).
+  let hint: { walls: Uint8Array; windows: Uint8Array; doors: Uint8Array } | undefined;
+  const hintDir = arg('--hints');
+  const hintParts = (arg('--hint-parts') ?? 'walls,windows,doors').split(',');
+  if (hintDir && existsSync(join(hintDir, f))) {
+    const h = decodePng(readFileSync(join(hintDir, f)));
+    const n = h.width * h.height;
+    hint = { walls: new Uint8Array(n), windows: new Uint8Array(n), doors: new Uint8Array(n) };
+    for (let i = 0; i < n; i++) {
+      const v = h.data[i * 4]!;
+      if (v === 1 && hintParts.includes('walls')) hint.walls[i] = 1;
+      else if (v === 2 && hintParts.includes('windows')) hint.windows[i] = 1;
+      else if (v === 3 && hintParts.includes('doors')) hint.doors[i] = 1;
+    }
+  }
+  let out = await recognizePlan(decodePng(png), cachedAsk(id, png), { hint });
   const parts: string[] = [];
+  // --select: несколько вариантов геометрии (без подсказки, с подсказкой, картинки из --alt папок —
+  // например, только стены модели), выбор — по согласию площадей помещений с прочитанными подписями
+  // (без разметки: так можно и в продукте).
+  if (process.argv.includes('--select')) {
+    const cands = [out];
+    if (hint) cands.push(await recognizePlan(decodePng(png), cachedAsk(id, png)));
+    for (const d of (arg('--alt') ?? '').split(',').filter(Boolean)) {
+      if (existsSync(join(d, f))) cands.push(await recognizePlan(decodePng(readFileSync(join(d, f))), cachedAsk(id, png)));
+    }
+    const labelAreas = [...new Set((out.labels?.texts ?? []).map((t) => classifyText(t.text).area).filter((v): v is number => !!v && v >= 0.5 && v <= 300))];
+    const score = (o: typeof out) => matchAreas(o.plan.rooms.map((r) => Math.abs(signedArea(r.polygon)) / 1e6), { areas: labelAreas }, 0.1);
+    let bi = 0;
+    let bs = score(cands[0]!);
+    cands.forEach((c, i) => { const sc = score(c); if (sc.hit > bs.hit || (sc.hit === bs.hit && sc.extra < bs.extra)) { bi = i; bs = sc; } });
+    out = cands[bi]!;
+    parts.push(`вариант ${bi}`);
+  }
   if (gt && want('areas')) {
     // Площади, прочитанные агентом (все надписи), — различные значения.
     const vals = [...new Set((out.labels?.texts ?? []).map((t) => classifyText(t.text).area).filter((v): v is number => !!v && v >= 0.5 && v <= 300).map((v) => Math.round(v * 100) / 100))];

@@ -10,3 +10,13 @@ datasets/synth-blind/
 datasets/real/
 datasets/real-png/
 datasets/web/
+.venv/
+models/
+datasets/real-walls-mask/
+datasets/real-walls-over/
+datasets/real-cc*/
+datasets/real-dev/
+datasets/real-holdout/
+datasets/real-cand/
+datasets/real-dev-*/
+datasets/real-holdout-*/

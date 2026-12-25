@@ -18,7 +18,16 @@ const png = readFileSync(file);
 const img = decodePng(png);
 const t0 = performance.now();
 const wallsMode = process.argv.includes('--walls') ? (process.argv[process.argv.indexOf('--walls') + 1] as 'auto' | 'lines' | 'solid') : 'auto';
-const r = recognizeRaster(img, { walls: wallsMode });
+// --hint карта.png — подсказка модели сегментации (0 пол, 1 стена, 2 окно, 3 дверь), как в agents.ts --hints.
+const hintFile = process.argv.includes('--hint') ? process.argv[process.argv.indexOf('--hint') + 1] : undefined;
+let hint: { walls: Uint8Array; windows: Uint8Array; doors: Uint8Array } | undefined;
+if (hintFile) {
+  const h = decodePng(readFileSync(hintFile));
+  const n = h.width * h.height;
+  hint = { walls: new Uint8Array(n), windows: new Uint8Array(n), doors: new Uint8Array(n) };
+  for (let i = 0; i < n; i++) { const v = h.data[i * 4]!; if (v === 1) hint.walls[i] = 1; else if (v === 2) hint.windows[i] = 1; else if (v === 3) hint.doors[i] = 1; }
+}
+const r = recognizeRaster(img, { walls: wallsMode, hint });
 console.log(`${img.width}×${img.height}, ${Math.round(performance.now() - t0)} мс; стены ${r.thinWallPx}…${r.wallThicknessPx} пикс, контур ${r.outlined}, перекос ${r.skewDeg}°`);
 r.rooms.forEach((x, i) => console.log(`  помещение ${i}: ${Math.round(Math.abs(signedArea(x.polygon)))} пикс², вершин ${x.polygon.length}, центр ${Math.round(x.center.x)},${Math.round(x.center.y)}`));
 for (const o of r.openings) console.log(`  ${o.kind} ${Math.round(o.at.x)},${Math.round(o.at.y)} ширина ${o.widthPx} помещения ${o.rooms.join(',')}`);
@@ -27,7 +36,8 @@ const { width: W, height: H } = img;
 const out = new Uint8Array(W * H * 4);
 for (let i = 0; i < W * H; i++) {
   const v = 150 + ((img.data[i * 4]! + img.data[i * 4 + 1]! + img.data[i * 4 + 2]!) / 3) * 0.4;
-  const [cr, cg, cb] = r.doorBridges[i] ? [255, 140, 0] : r.walls[i] ? [230, v * 0.5, v * 0.5] : r.envelope[i] ? [240, 200, 0] : r.outside[i] ? [v * 0.85, v * 0.9, 255] : [v, v, v];
+  const hb = r.hintBands?.[i];
+  const [cr, cg, cb] = hb === 1 ? [140, 0, 200] : hb === 2 ? [0, 120, 255] : r.doorBridges[i] ? [255, 140, 0] : r.walls[i] ? [230, v * 0.5, v * 0.5] : r.envelope[i] ? [240, 200, 0] : r.outside[i] ? [v * 0.85, v * 0.9, 255] : [v, v, v];
   out.set([cr, cg, cb, 255], i * 4);
 }
 const put = (x: number, y: number, c: number[]) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < W && y < H) out.set([c[0]!, c[1]!, c[2]!, 255], (y * W + x) * 4); };

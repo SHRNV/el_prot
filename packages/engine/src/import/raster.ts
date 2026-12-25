@@ -53,6 +53,8 @@ export interface RasterResult {
   roomMap: Int32Array;
   /** Все линии, включая бледные (пунктир зон), — свидетельство для разреза помещения. */
   lines: Uint8Array;
+  /** Полосы стен из подсказки модели (для отладки): 1 — приняты, 2 — отвергнуты. */
+  hintBands?: Uint8Array;
   /** Перемычки окон и входа (для отладки). */
   envelope: Uint8Array;
   width: number;
@@ -71,6 +73,12 @@ export interface RasterOptions {
   deskew?: boolean;
   /** Минимальная площадь помещения в квадратах толщины перегородки. По умолчанию 25. */
   minRoomWalls2?: number;
+  /**
+   * Подсказка обученной модели сегментации (той же величины, что картинка, 0/1 на пиксель): где она
+   * видит стены, окна и двери. Своё зрение остаётся главным — подсказка лишь дополняет его там,
+   * где линии на плане есть, а стены по ним не собрались (остеклённые стены, двери без засечек).
+   */
+  hint?: { walls: Uint8Array; windows: Uint8Array; doors: Uint8Array };
 }
 
 type Mask = Uint8Array;
@@ -212,14 +220,78 @@ export function recognizeRaster(img: RasterImage, opts: RasterOptions = {}): Ras
     for (let i = 0; i < W * H; i++) if (thick[i]) walls[i] = 1;
   }
 
+  // Подсказка модели сегментации: её стены рыхлые и толще настоящих, поэтому сами по себе не берём —
+  // только линии плана внутри них, сплавленные в сплошную стену (остеклённая стена, стена контуром,
+  // которую парное заполнение не собрало). Двери модели — перемычки там, где своих нет.
+  let hintDoors: Mask | null = null;
+  let hintBands: Uint8Array | undefined;
+  // Проёмы ищем по своим стенам: торцы полос из подсказки (окна, ставшие стеной) дали бы ложные
+  // перемычки через комнату.
+  const own = opts.hint ? walls.slice() : walls;
+  if (opts.hint && opts.hint.walls.length === W * H) {
+    const rot = (m: Mask): Mask => {
+      if (Math.abs(skewDeg) < 0.1) return m;
+      const g = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) g[i] = m[i] ? 0 : 255;
+      const r = rotateGray(g, W, H, skewDeg);
+      const o: Mask = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) o[i] = r[i]! < 128 ? 1 : 0;
+      return o;
+    };
+    const hw = rot(opts.hint.walls);
+    const hwin = rot(opts.hint.windows);
+    const zone: Mask = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) zone[i] = hw[i] || hwin[i] ? 1 : 0;
+    const near = dilate(zone, W, H, 3, 3);
+    const lines: Mask = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) lines[i] = faint[i] && near[i] ? 1 : 0;
+    const c = Math.max(3, Math.round(Tmax * 1.2));
+    const fused = erode(dilate(lines, W, H, c, c), W, H, c, c);
+    // Одиночная линия (край шкафа, ванны у стены) закрытием не толстеет — открытие в толщину
+    // перегородки её убирает; пара линий стены, сплавленная в полосу, остаётся.
+    const o = Math.max(3, Math.round(Math.max(Tmin, 4) * 0.8));
+    const solid = keepLong(dilate(erode(fused, W, H, o, o), W, H, o, o), W, H, Math.max(4 * Tmax, 20));
+    // Берём только перемычки между своими стенами: оба конца полосы упираются в стену. Обводы кровати,
+    // стола, шкафа посреди комнаты модель тоже принимает за стены — у них свободен хотя бы один конец.
+    const add: Mask = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) add[i] = solid[i] && zone[i] && !walls[i] ? 1 : 0;
+    const ac = components(add, W, H);
+    const ab = bboxes(ac.labels, ac.count, W);
+    const hasWall = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) if (walls[y * W + x]) return true;
+      return false;
+    };
+    const keep = new Uint8Array(ac.count + 1);
+    const r = Math.max(3, Math.round(Tmax * 0.5));
+    // Принятая полоса сама становится опорой: остеклённые стены сходятся углом (несколько проходов).
+    for (let pass = 0; pass < 4; pass++) {
+      let added = false;
+      for (let c = 1; c <= ac.count; c++) {
+        const b = ab[c];
+        if (!b || keep[c]) continue;
+        const horiz = b.x1 - b.x0 >= b.y1 - b.y0;
+        const ok = horiz
+          ? hasWall(b.x0 - r, b.y0, b.x0 + r, b.y1) && hasWall(b.x1 - r, b.y0, b.x1 + r, b.y1)
+          : hasWall(b.x0, b.y0 - r, b.x1, b.y0 + r) && hasWall(b.x0, b.y1 - r, b.x1, b.y1 + r);
+        if (ok) { keep[c] = 1; added = true; }
+      }
+      if (!added) break;
+      for (let i = 0; i < W * H; i++) if (keep[ac.labels[i]!]) walls[i] = 1;
+    }
+    hintBands = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) if (ac.labels[i]) hintBands[i] = keep[ac.labels[i]!] ? 1 : 2;
+    hintDoors = rot(opts.hint.doors);
+  }
+
   // Двери: перемычки вдоль стен. Окна и вход — такие же перемычки, но шире: только для отсечения улицы.
   // Засечки дверей (БТИ). Если они есть, двери берём по ним, а перемычку с торцом только с одной
   // стороны не ставим: на таких планах она режет помещения от торцов перегородок.
   const ticks = lineInk ? findTicks(lineInk, walls, W, H, Tmax) : [];
   // Между двумя торцами перегородок — и широкий проход (арка кухни-гостиной): граница помещений, но не дверь.
   const doorGap = Math.max(4, Math.round(Tmax * (opts.doorGapWalls ?? 5)));
-  const doors = bridges(walls, W, H, doorGap, Tmax * 1.6, Tmin, ticks.length < 2, Math.round(doorGap * 2.2));
-  const envelope = bridges(walls, W, H, Math.round(Tmax * 14), Tmax * 1.6, Tmin, true);
+  const doors = bridges(own, W, H, doorGap, Tmax * 1.6, Tmin, ticks.length < 2, Math.round(doorGap * 2.2));
+  if (hintDoors) for (let i = 0; i < W * H; i++) if (hintDoors[i] && !walls[i]) doors[i] = 1;
+  const envelope = bridges(own, W, H, Math.round(Tmax * 14), Tmax * 1.6, Tmin, true);
   const walls2: Mask = new Uint8Array(W * H);
   for (let i = 0; i < W * H; i++) walls2[i] = walls[i] || doors[i] ? 1 : 0;
 
@@ -413,7 +485,7 @@ export function recognizeRaster(img: RasterImage, opts: RasterOptions = {}): Ras
   }
   const roomMap = new Int32Array(W * H).fill(-1);
   for (let i = 0; i < W * H; i++) { const l = labels[i]!; if (l && roomOf[l]! >= 0) roomMap[i] = roomOf[l]!; }
-  return { rooms, openings, wallThicknessPx: Tmax, thinWallPx: Tmin, skewDeg, outlined, walls: walls2, outside, doorBridges: doors, envelope: ext, roomMap, lines: faint, width: W, height: H };
+  return { rooms, openings, wallThicknessPx: Tmax, thinWallPx: Tmin, skewDeg, outlined, walls: walls2, outside, doorBridges: doors, envelope: ext, roomMap, lines: faint, hintBands, width: W, height: H };
 }
 
 /** Компоненты маски m, касающиеся маски t (по 4-соседству). */

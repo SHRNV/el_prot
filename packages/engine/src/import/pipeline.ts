@@ -62,6 +62,7 @@ export interface PipelineResult {
 
 export interface PipelineOptions extends RecognizeOptions {
   walls?: RasterOptions['walls'];
+  hint?: RasterOptions['hint'];
   /** Ход работы агентов — для строки статуса. */
   onProgress?: (agent: 'areas' | 'furniture' | 'openings' | 'geometry' | 'assembly', state: 'start' | 'done') => void;
 }
@@ -95,7 +96,7 @@ export async function recognizePlan(img: RasterImage, ask: AskVlm | null, opts: 
   p('geometry', 'start');
   await new Promise((r) => setTimeout(r, 0));
   const tg = performance.now();
-  const raster = geometryAgent(img, { walls: opts.walls });
+  const raster = geometryAgent(img, { walls: opts.walls, hint: opts.hint });
   const geometry = sec(tg);
   p('geometry', 'done');
   const [areas, furn, open] = await Promise.all([areasP, furnP, openP]);

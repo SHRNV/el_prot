@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { decodePng } from '../eval/png.js';
 import { areaM2, planFromRaster, recognizeRaster } from '../src/index.js';
 
@@ -8,7 +8,9 @@ import { areaM2, planFromRaster, recognizeRaster } from '../src/index.js';
 const R01 = resolve(__dirname, '../../../datasets/real/R01-bti-photo.png');
 
 describe.skipIf(!existsSync(R01))('реальный план БТИ (фото, стены в две линии)', () => {
-  const raster = recognizeRaster(decodePng(readFileSync(R01)));
+  // Чтение — в beforeAll: тело describe выполняется и у пропущенного набора.
+  let raster: ReturnType<typeof recognizeRaster>;
+  beforeAll(() => { raster = recognizeRaster(decodePng(readFileSync(R01))); });
   // Подписи, как их читает модель: номер, площадь, тип, центр рамки (0–1000).
   const labels = {
     rooms: [

@@ -20,3 +20,6 @@ datasets/real-holdout/
 datasets/real-cand/
 datasets/real-dev-*/
 datasets/real-holdout-*/
+
+# Личные проекты — только на этом компьютере
+projects/

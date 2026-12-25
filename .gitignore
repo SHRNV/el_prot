@@ -21,5 +21,8 @@ datasets/real-cand/
 datasets/real-dev-*/
 datasets/real-holdout-*/
 
+# Настройки Claude Code — с путями этого компьютера
+.claude/
+
 # Личные проекты — только на этом компьютере
 projects/

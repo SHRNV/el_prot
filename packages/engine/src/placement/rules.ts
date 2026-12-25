@@ -131,6 +131,9 @@ export function eyeLevel(heightCm = 175): number {
   return Math.round((heightCm * 10 * 0.93) / 10) * 10;
 }
 
+/** Что стоит в модуле рамки ТВ-зоны — для ведомости точек. */
+const TV_LABELS: Partial<Record<PointKind, string>> = { socket: 'розетка', tv: 'ТВ-кабель', utp: 'витая пара', blank: 'пустой модуль' };
+
 /**
  * ТВ-зона на стене с тумбой. Оси — от центра ТВ.
  * За ТВ: рамка 4 модуля — розетка, ТВ, витая пара, пустой (под канал).
@@ -140,12 +143,12 @@ export function tvZone(tvCenterHeightMm: number, standTopMm: number): { points: 
   const pts: WallPoint[] = [];
   const top: PointKind[] = ['socket', 'tv', 'utp', 'blank'];
   const start = -1.5 * FRAME_STEP_MM;
-  top.forEach((k, i) => pts.push({ kind: k, offsetMm: start + i * FRAME_STEP_MM, heightMm: tvCenterHeightMm, label: `За ТВ: ${k}` }));
+  top.forEach((k, i) => pts.push({ kind: k, offsetMm: start + i * FRAME_STEP_MM, heightMm: tvCenterHeightMm, label: `За ТВ: ${TV_LABELS[k]}` }));
   const lowH = standTopMm - RULES.belowStandTop;
   const right: PointKind[] = ['socket', 'tv', 'utp', 'blank'];
   const left: PointKind[] = ['socket', 'socket', 'socket', 'socket'];
-  right.forEach((k, i) => pts.push({ kind: k, offsetMm: start + i * FRAME_STEP_MM, heightMm: lowH, label: `Под тумбой: ${k}` }));
-  left.forEach((k, i) => pts.push({ kind: k, offsetMm: start - 4 * FRAME_STEP_MM + i * FRAME_STEP_MM, heightMm: lowH, label: `Под тумбой: ${k}` }));
+  right.forEach((k, i) => pts.push({ kind: k, offsetMm: start + i * FRAME_STEP_MM, heightMm: lowH, label: `Под тумбой: ${TV_LABELS[k]}` }));
+  left.forEach((k, i) => pts.push({ kind: k, offsetMm: start - 4 * FRAME_STEP_MM + i * FRAME_STEP_MM, heightMm: lowH, label: `Под тумбой: ${TV_LABELS[k]}` }));
   return { points: pts, channel: `Вертикальный канал ≥ Ø${RULES.tvChannelMinDiameter} мм между пустыми модулями` };
 }
 

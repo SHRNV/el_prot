@@ -508,7 +508,8 @@ export function renderProject(plan: Plan, placement: Placement, panel: PanelResu
       sheets.push({
         title: `${room.name}. Развёртки стен`,
         body: () => text(area.x, area.y - 5, `${room.name}. Развёртки стен`, 3.5, 'start', 'b') +
-          roomKeyPlan(plan, room, FRAME.x1 - 70, area.y - 2, 60, 36) +
+          // Ниже развёрток (они занимают area.h − 40), над основной надписью.
+          roomKeyPlan(plan, room, FRAME.x1 - 70, FRAME.y1 - 57, 60, 36) +
           boxes.map((b, i) => elevation(plan, b, area.x + place[i]!.x + 6, area.y + place[i]!.y + 14, scale)).join('') +
           text(area.x, FRAME.y1 - 60, 'Высоты — от уровня чистого пола (±0,000); точки в откосах — от подоконника. Размеры — мм, цепочка — от угла к центру первого модуля блока.', 2.2, 'start', 'muted'),
       });
@@ -681,7 +682,7 @@ function specification(placement: Placement, panel: PanelResult, brief: Brief, r
     add(KIND_NAMES[k], count(k), k === 'thermostat' ? 'родной от производителя тёплого пола' : k === 'switch' ? 'без подсветки' : kidsNote);
   }
   add('Вывод кабеля с клеммником', count('cable-outlet') + count('lamp-outlet') + count('power-outlet'));
-  add('Светильник потолочный (основной / вспомогательный свет)', count('ceiling-light'), '≥ 500 лк, 4000 K (Энерголикбез)');
+  add('Светильник потолочный (основной / вспомогательный свет)', count('ceiling-light'), '≥ 500 лк, 4000 K');
   const wallModules = placement.points.filter((p) => p.wall !== undefined && p.kind !== 'lamp-outlet' && p.kind !== 'cable-outlet' && p.kind !== 'intercom').length;
   add('Заглушка в рамку (под кабель-канал)', count('blank'), 'канал Ø40 между блоками за ТВ и под тумбой');
   add('Подрозетник', wallModules, 'для бетона / для ГКЛ — по месту; в откосах — для ГКЛ');

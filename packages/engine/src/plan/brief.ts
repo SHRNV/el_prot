@@ -36,17 +36,17 @@ export interface Brief {
     sofaLamps: boolean;
     mirrorLight: boolean;
     cookingLight: boolean;
-    /** Дежурный свет в прихожей, коридорах и санузлах (Энерголикбез). */
+    /** Дежурный свет в прихожей, коридорах и санузлах (практика монтажа). */
     nightLight: boolean;
   };
   comfort: {
     windowReveals: boolean;
     christmasTree: boolean;
     usbSockets: boolean;
-    /** Мастер-выключатель у входа: обесточить неприоритетные группы (Энерголикбез Vr1Rp7twJoo). */
+    /** Мастер-выключатель у входа: обесточить неприоритетные группы (практика монтажа). */
     masterSwitch: boolean;
     leakProtection: boolean;
-    /** УЗДП на розетки спален и детских (Энерголикбез lHZYE0FXW9o). */
+    /** УЗДП на розетки спален и детских (практика монтажа). */
     afdd: boolean;
   };
 }

@@ -65,6 +65,7 @@ kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); borde
 
 .work { flex: 1; display: grid; grid-template-columns: 168px 1fr 360px; min-height: 0; }
 .work.wide-tools { grid-template-columns: 236px 1fr 360px; }
+@media (min-width: 1101px) { .work.wide-side { grid-template-columns: 168px 1fr 450px; } }
 .tools { padding: 10px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--line); background: var(--panel); overflow: auto; }
 .tools > button { display: flex; align-items: center; gap: 8px; text-align: left; }
 .tools > button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -98,6 +99,7 @@ kbd { font-size: 11px; color: var(--muted); border: 1px solid var(--line); borde
 .canvas .room { fill: var(--paper); stroke: var(--room-line); cursor: move; }
 .canvas .room.sel { fill: #f3f7fe; stroke: var(--sel); }
 .canvas .room-name { fill: #3a3a37; font-weight: 600; pointer-events: none; }
+.canvas .room-title text { paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-linejoin: round; }
 .canvas .room-area, .canvas .corner { fill: #8b8a84; pointer-events: none; }
 .canvas .corner { font-style: italic; }
 .canvas .furn { fill: var(--furn); stroke: var(--furn-line); cursor: grab; }
@@ -223,7 +225,11 @@ summary { cursor: pointer; font-weight: 600; }
 .review .review-table td { padding: 4px; vertical-align: top; border-top: 1px solid var(--line, #e5e5e5); }
 .review .review-table tr.sel td { background: var(--sel-bg, rgba(40, 120, 255, 0.08)); }
 .review .review-table input, .review .review-table select { width: 100%; box-sizing: border-box; }
-.review .review-table input.area { width: 64px; text-align: right; }
+.review .review-table input.area { width: 100%; text-align: right; }
+.review .review-table.rooms { table-layout: fixed; }
+.review .review-table.rooms th:nth-child(2) { width: 88px; }
+.review .review-table.rooms th:nth-child(3) { width: 58px; }
+.review .review-table.rooms .room-edit select { min-width: 0; flex: 1; }
 .review .small { font-size: 11px; margin-top: 2px; }
 .review .review-actions { display: flex; gap: 8px; margin-top: 12px; }
 .review .room-edit { display: flex; gap: 6px; margin-top: 4px; }

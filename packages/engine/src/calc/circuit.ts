@@ -253,27 +253,27 @@ export function designCircuit(c: CircuitInput, opts: CircuitOptions): CircuitRes
   const own = rcd.need !== 'none' && (c.ownRcd === true || phases === 3 || ratingA > 25 || wetOrOutdoor);
   const cores = phases === 3 ? 5 : 3;
 
-  // Утечка линии ≈ 0,4 мА/А + 0,01 мА/м; должна быть ≤ 1/3 уставки УЗО (Энерголикбез, PvKUQIzOaH0).
+  // Утечка линии ≈ 0,4 мА/А + 0,01 мА/м; должна быть ≤ 1/3 уставки УЗО (практика монтажа).
   const leakageMa = round(0.4 * t.currentA + 0.01 * c.lengthM, 1);
   let sensitivityMa: 10 | 30 = 30;
   const wetMode = opts.wetRcdMa ?? 'auto';
   if (wetOrOutdoor && c.environment === 'wet' && rcd.need !== 'none' && wetMode === 10) {
     sensitivityMa = 10;
-    if (leakageMa > 10 / 3) notes.push({ level: 'warn', text: `УЗО 10 мА задано вручную при оценке утечки ${leakageMa} мА — возможны ложные срабатывания`, ref: 'Энерголикбез PvKUQIzOaH0' });
+    if (leakageMa > 10 / 3) notes.push({ level: 'warn', text: `УЗО 10 мА задано вручную при оценке утечки ${leakageMa} мА — возможны ложные срабатывания`, ref: 'практика монтажа' });
   } else if (wetOrOutdoor && c.environment === 'wet' && rcd.need !== 'none' && wetMode === 'auto') {
     if (leakageMa <= 10 / 3) {
       sensitivityMa = 10;
-      notes.push({ level: 'info', text: 'Влажная зона: УЗО 10 мА', ref: 'Энерголикбез T5tjV8uqB6k' });
+      notes.push({ level: 'info', text: 'Влажная зона: УЗО 10 мА', ref: 'практика монтажа' });
     } else {
       notes.push({
         level: 'info',
         text: `Влажная зона: оценка утечки ${leakageMa} мА больше 1/3 от 10 мА — УЗО 30 мА, чтобы не было ложных срабатываний`,
-        ref: 'Энерголикбез PvKUQIzOaH0',
+        ref: 'практика монтажа',
       });
     }
   }
   const poles: 1 | 2 | 3 = phases === 3 ? 3 : c.environment === 'wet' ? 2 : 1;
-  if (poles === 2) notes.push({ level: 'info', text: 'Влажная зона: отключение фазы и нуля (1P+N)', ref: 'ГОСТ Р 50571.7.701; Энерголикбез PvKUQIzOaH0' });
+  if (poles === 2) notes.push({ level: 'info', text: 'Влажная зона: отключение фазы и нуля (1P+N)', ref: 'ГОСТ Р 50571.7.701; практика монтажа' });
 
   return {
     id: c.id,

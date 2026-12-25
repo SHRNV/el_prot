@@ -35,6 +35,16 @@ export function saveMode(m: UiMode): void {
 
 const KEY = 'el-prot:project:v1';
 
+/** Открыто по ссылке «?demo»: показываем готовый демо-проект и не трогаем сохранённый в браузере. */
+export function isDemoLink(): boolean {
+  return new URLSearchParams(location.search).has('demo');
+}
+
+/** Начали свой проект — дальше обычный режим с автосохранением. */
+export function leaveDemoLink(): void {
+  if (isDemoLink()) history.replaceState(null, '', location.pathname);
+}
+
 export function demoProject(): Project {
   return {
     version: 1,

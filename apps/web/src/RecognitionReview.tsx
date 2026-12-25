@@ -76,7 +76,7 @@ export function RecognitionReview({ plan, review, selectedRoom, onSelectRoom, on
         {' '}Два помещения слились (кухня с прихожей) — «Разделить» и линия на плане; помещение распалось
         на куски — «Объединить с…».
       </p>
-      <table className="review-table">
+      <table className="review-table rooms">
         <thead><tr><th>Название</th><th>Тип</th><th>м²</th></tr></thead>
         <tbody>
           {plan.rooms.map((r) => {

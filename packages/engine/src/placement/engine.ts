@@ -169,7 +169,7 @@ function doorControls(ctx: Ctx): ControlPoint[] {
         if (otherRoom && SWITCH_OUTSIDE.includes(otherRoom.type) && !SWITCH_OUTSIDE.includes(room.type)) {
           res.push({ room, wall, opening: o, order: order++, lightGroup: lightGroup(ctx, otherRoom, 'main', 'Основной свет', 0), label: `Свет: ${otherRoom.name}`, thermostatFor: otherRoom.floorHeating ? otherRoom : undefined });
         }
-        // Мастер-выключатель и дежурный свет — клавиши у входной двери (Энерголикбез Vr1Rp7twJoo).
+        // Мастер-выключатель и дежурный свет — клавиши у входной двери (практика монтажа).
         if (d.entrance && (room.type === 'hall' || room.type === 'corridor')) {
           if (ctx.brief.lighting.nightLight) res.push({ room, wall, opening: o, order: order++, lightGroup: lightGroup(ctx, room, 'duty', 'Дежурный свет', 20), label: 'Дежурный свет' });
           if (ctx.brief.comfort.masterSwitch) res.push({ room, wall, opening: o, order: order++, lightGroup: lightGroup(ctx, room, 'master', 'Мастер-выключатель', 0), label: 'Мастер-выключатель: всё, кроме холодильника, роутера, котла' });
@@ -375,7 +375,7 @@ function placeFurniture(ctx: Ctx, room: Room, f: WallFurniture, extraControls: C
     }
     case 'dining-table': {
       const g = lightGroup(ctx, room, `table-${f.id}`, 'Свет над столом', 60);
-      add(ctx, { room: room.id, kind: 'ceiling-light', ceiling: furnitureCenter(wall, f), purpose: 'Подвес над столом', group: 'light', lightGroup: g, source: 'Энерголикбез: вспомогательный свет зоны' });
+      add(ctx, { room: room.id, kind: 'ceiling-light', ceiling: furnitureCenter(wall, f), purpose: 'Подвес над столом', group: 'light', lightGroup: g, source: 'практика монтажа: вспомогательный свет зоны' });
       break;
     }
     case 'kitchen':
@@ -490,7 +490,7 @@ function placeKitchen(ctx: Ctx, room: Room, wall: Wall, f: WallFurniture): void 
   // Отдельный холодильник или колонна — столешницы нет, розетки над ней не нужны.
   const hasCounter = items.length === 0 || items.some((i) => ['sink', 'hob', 'dishwasher', 'washer', 'cabinet'].includes(i.kind));
   if (hasCounter && counterSockets.length < 4) {
-    ctx.warnings.push({ room: room.id, text: `Над столешницей только ${counterSockets.length} розетки — добавьте блоки в свободных участках (практика: блоки по 2–3, норма для кухни — не меньше 4)` });
+    ctx.warnings.push({ room: room.id, text: `Мало розеток над столешницей: ${counterSockets.length} — добавьте блоки в свободных участках (практика: блоки по 2–3, норма для кухни — не меньше 4)` });
   }
   // Подсветка рабочей зоны и её выключатель — в рабочей зоне между мойкой и плитой.
   if (!ctx.brief.lighting.cookingLight) return;
@@ -731,7 +731,7 @@ function placeNightLight(ctx: Ctx): void {
     const h = isWet ? ceilingOf(ctx.plan, room) - 300 : 300;
     addWall(ctx, room, target.w, (a + b) / 2, h, {
       kind: 'cable-outlet', purpose: isWet ? 'Дежурный свет (в санузле — сверху)' : 'Дежурный свет (низко, светит в пол)',
-      group: 'light', lightGroup: g, source: 'Энерголикбез', assumption: true,
+      group: 'light', lightGroup: g, source: 'практика монтажа', assumption: true,
     });
   }
 }

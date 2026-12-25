@@ -260,7 +260,7 @@ function ProjectProps({ project, pro, onCommit }: { project: Project; pro: boole
         </div>
       </Field>
       <Field label="Тёплый пол, Вт/м²"><Num value={project.settings.floorHeatingWm2} step={10} onChange={(v) => upd((p) => { p.settings.floorHeatingWm2 = v; })} /></Field>
-      <p className="hint">«Авто» — 10 мА, если оценка утечки линии ≤ 1/3 уставки (Энерголикбез), иначе 30 мА.</p>
+      <p className="hint">«Авто» — 10 мА, если оценка утечки линии ≤ 1/3 уставки, иначе 30 мА.</p>
       </>}
       <p className="hint">Выберите инструмент слева и рисуйте: помещения — протягиванием, двери, окна и мебель — кликом у стены.</p>
     </Section>

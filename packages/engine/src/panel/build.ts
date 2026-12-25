@@ -104,7 +104,7 @@ export function buildPanel(house: HouseInput): PanelResult {
     for (const p of PHASES) phaseLoadW[p] += c.designPowerW / 3;
     phaseOf.set(c.id, 'L1L2L3');
   }
-  // Одно помещение — одна фаза (Энерголикбез Lg3lzb9T5oE): балансируем помещениями, а не линиями.
+  // Одно помещение — одна фаза (практика монтажа): балансируем помещениями, а не линиями.
   const roomOf = new Map(house.circuits.map((c) => [c.id, c.room ?? c.id]));
   const byRoom = new Map<string, CircuitResult[]>();
   for (const c of designed.filter((x) => x.phases === 1)) {
@@ -236,13 +236,13 @@ export function buildPanel(house: HouseInput): PanelResult {
   } else {
     devices.push({ name: `УЗИП тип 2 ${multi ? '3P+N' : '1P+N'}`, modules: multi ? 4 : 2, note: 'рекомендуется' });
   }
-  devices.push({ name: `Реле напряжения ${multi ? '3ф' : '1ф'}`, modules: multi ? 3 : 2, note: 'обязательно на практике; с байпасом или надёжное, с уставкой по току (Энерголикбез)' });
+  devices.push({ name: `Реле напряжения ${multi ? '3ф' : '1ф'}`, modules: multi ? 3 : 2, note: 'обязательно на практике; с байпасом или надёжное, с уставкой по току' });
   if (house.masterSwitch) {
-    devices.push({ name: 'Импульсное реле (контактор) мастер-выключателя', modules: 1, note: 'отключает неприоритетные группы; холодильник, роутер, котёл и защита от протечек остаются (Энерголикбез)' });
+    devices.push({ name: 'Импульсное реле (контактор) мастер-выключателя', modules: 1, note: 'отключает неприоритетные группы; холодильник, роутер, котёл и защита от протечек остаются' });
   }
   const afdd = designed.filter((c) => c.afdd);
   if (afdd.length > 0) {
-    notes.push({ level: 'info', text: `УЗДП на линиях: ${afdd.map((c) => c.id).join(', ')} — после УЗО и автомата, по 2 модуля`, ref: 'Энерголикбез lHZYE0FXW9o; СП 256 (с 2024)' });
+    notes.push({ level: 'info', text: `УЗДП на линиях: ${afdd.map((c) => c.id).join(', ')} — после УЗО и автомата, по 2 модуля`, ref: 'практика монтажа; СП 256 (с 2024)' });
   }
   const fireRating = RCD_RATINGS.find((r) => r >= inputA) ?? 100;
   devices.push({
@@ -267,7 +267,7 @@ export function buildPanel(house: HouseInput): PanelResult {
   let used = sum(devices.map((d) => d.modules)) + 2 * afdd.length;
   for (const g of rcdGroups) used += g.device === 'rcbo' ? g.poles : 2;
   for (const c of designed) if (!groupOf.get(c.id) || groupOf.get(c.id)!.device === 'rcd') used += c.breaker.poles;
-  notes.push({ level: 'info', text: 'У каждого УЗО своя нейтральная шина; нейтрали разных УЗО не объединять', ref: 'Энерголикбез PvKUQIzOaH0' });
+  notes.push({ level: 'info', text: 'У каждого УЗО своя нейтральная шина; нейтрали разных УЗО не объединять', ref: 'практика монтажа' });
   const withReserve = Math.ceil(used * 1.2);
   const enclosure = ENCLOSURES.find((e) => e >= withReserve) ?? withReserve;
 

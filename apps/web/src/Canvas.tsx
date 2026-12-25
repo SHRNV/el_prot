@@ -494,13 +494,10 @@ export function Canvas(props: Props) {
       ))}
       {plan.rooms.map((r) => {
         const poly = normalizePolygon(r.polygon);
-        const c = centroidOf(poly);
         const selected = sel?.kind === 'room' && sel.id === r.id;
         return (
           <g key={r.id}>
             <polygon data-hit="room" data-id={r.id} points={pts(poly)} className={`room${selected ? ' sel' : ''}`} strokeWidth={stroke(1)} />
-            <text x={c.x} y={c.y - font(18)} fontSize={font(13)} className="room-name" textAnchor="middle">{r.name}</text>
-            <text x={c.x} y={c.y - font(4)} fontSize={font(11)} className="room-area" textAnchor="middle">{area(poly).toFixed(1).replace('.', ',')} м²</text>
             {roomWalls(r).map((w) => {
               const p = wallPoint(w, 0, 0);
               return <text key={w.letter} x={p.x + (w.dir.x + w.inward.x) * font(9)} y={p.y + (w.dir.y + w.inward.y) * font(9) + font(4)} fontSize={font(10)} className="corner" textAnchor="middle">{w.letter}</text>;
@@ -521,6 +518,17 @@ export function Canvas(props: Props) {
           <g key={f.id}>
             <polygon data-hit="furniture" data-id={f.id} points={pts(q)} className={`furn${selected ? ' sel' : ''}`} strokeWidth={stroke(1)} />
             <text x={m.x} y={m.y + font(4)} fontSize={font(10)} className="furn-name" textAnchor="middle">{furnitureLabel(f.type)}</text>
+          </g>
+        );
+      })}
+      {/* Названия помещений — поверх мебели, выше светильника в центре */}
+      {plan.rooms.map((r) => {
+        const poly = normalizePolygon(r.polygon);
+        const c = centroidOf(poly);
+        return (
+          <g key={`n${r.id}`} className="room-title" strokeWidth={font(3)}>
+            <text x={c.x} y={c.y - font(31)} fontSize={font(13)} className="room-name" textAnchor="middle">{r.name}</text>
+            <text x={c.x} y={c.y - font(17)} fontSize={font(11)} className="room-area" textAnchor="middle">{area(poly).toFixed(1).replace('.', ',')} м²</text>
           </g>
         );
       })}

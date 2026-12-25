@@ -18,7 +18,7 @@ import { STEPS, STEP_TOOLS, StartWindow, StepPanel, Stepper, goStep, loadWizard,
 import { FurniturePalette } from './FurniturePalette';
 import { LightPalette } from './LightPalette';
 import {
-  FURNITURE, demoProject, emptyProject, furnitureLabel, loadMode, nextId, loadProject, parseProject, saveMode, saveProject, scalePlan, type Project, type UiMode,
+  FURNITURE, isDemoLink, leaveDemoLink, demoProject, emptyProject, furnitureLabel, loadMode, nextId, loadProject, parseProject, saveMode, saveProject, scalePlan, type Project, type UiMode,
 } from './project';
 
 type Tab = 'quiz' | 'props' | 'points' | 'panel';
@@ -35,7 +35,7 @@ const TOOLS: { id: Tool; label: string; key: string; hint: string }[] = [
 ];
 
 export function App() {
-  const h = useHistory<Project>(loadProject);
+  const h = useHistory<Project>(isDemoLink() ? demoProject : loadProject);
   const project = h.present;
   const [tool, setTool] = useState<Tool>('select');
   const [furnType, setFurnType] = useState<FurnitureType>('bed');
@@ -49,11 +49,11 @@ export function App() {
   const [layers, setLayers] = useState({ light: true, power: true, labels: false, routes: false });
   const [highlight, setHighlight] = useState<string>();
   const [pdfProgress, setPdfProgress] = useState<string | null>(null);
-  const [underlay, setUnderlayState] = useState<Underlay | null>(loadUnderlay);
+  const [underlay, setUnderlayState] = useState<Underlay | null>(() => (isDemoLink() ? null : loadUnderlay()));
   const underlayRef = useRef<HTMLInputElement>(null);
   const setUnderlay = useCallback((u: Underlay | null, persist = true) => {
     setUnderlayState(u);
-    if (persist && !saveUnderlay(u)) alert('Подложка слишком большая для хранилища браузера: после перезагрузки страницы её придётся загрузить снова.');
+    if (persist && !isDemoLink() && !saveUnderlay(u)) alert('Подложка слишком большая для хранилища браузера: после перезагрузки страницы её придётся загрузить снова.');
   }, []);
   const snapPoints = useMemo(() => underlaySnapPoints(underlay), [underlay]);
   const [recog, setRecog] = useState<{ status: string; abort: AbortController } | null>(null);
@@ -62,16 +62,17 @@ export function App() {
   /** Помещение, которое режем инструментом «Разделить». */
   const [splitTarget, setSplitTarget] = useState<string | null>(null);
   /** Знакомство-карусель: при первом заходе и по кнопке «Как это работает». */
-  const [onboarding, setOnboarding] = useState(() => !onboardingSeen());
+  const [onboarding, setOnboarding] = useState(() => !isDemoLink() && !onboardingSeen());
   /** Мастер (путь клиента по шагам); null — свободный редактор. */
-  const [wizard, setWizardState] = useState<WizardState | null>(loadWizard);
-  const setWizard = (w: WizardState | null) => { setWizardState(w); saveWizard(w); };
+  const [wizard, setWizardState] = useState<WizardState | null>(() => (isDemoLink() ? { step: 'result', max: 'result' } : loadWizard()));
+  const setWizard = (w: WizardState | null) => { setWizardState(w); if (!isDemoLink()) saveWizard(w); };
   const go = (step: Step) => { setWizard(goStep(wizard, step)); setTool('select'); setSelection(null); setMode('plan'); };
   /** Стартовое окно — при открытии приложения (раз за сеанс вкладки). */
-  const [start, setStart] = useState(() => { try { return !sessionStorage.getItem('el-prot:started'); } catch { return false; } });
+  const [start, setStart] = useState(() => { if (isDemoLink()) return false; try { return !sessionStorage.getItem('el-prot:started'); } catch { return false; } });
   const closeStart = () => { setStart(false); try { sessionStorage.setItem('el-prot:started', '1'); } catch { /* недоступно */ } };
   /** Новый проект по плану — с первого шага мастера. */
   const startNew = () => {
+    leaveDemoLink();
     h.commit(emptyProject());
     setUnderlay(null);
     setReview(null);
@@ -264,6 +265,7 @@ export function App() {
 
   // Автосохранение.
   useEffect(() => {
+    if (isDemoLink()) return;
     const t = setTimeout(() => saveProject(project), 400);
     return () => clearTimeout(t);
   }, [project]);
@@ -337,7 +339,9 @@ export function App() {
 
   const onImport = async (file: File) => {
     try {
-      h.commit(parseProject(await file.text()));
+      const opened = parseProject(await file.text());
+      leaveDemoLink();
+      h.commit(opened);
       setSelection(null);
       setReview(null);
       setFitKey((k) => k + 1);
@@ -457,7 +461,7 @@ export function App() {
             hint="Кто живёт, какая техника, свет, климат. Каждый ответ сразу меняет точки на плане — новые подсвечиваются."
             next={{ label: 'Далее: проект', onClick: () => go('result') }}>
             <div className="live-delta" aria-live="polite">
-              <span>Сейчас: <b>{pts.filter((p) => p.kind !== 'blank').length}</b> точек, <b>{derived.panel?.circuits.length ?? 0}</b> групп, щит {derived.panel?.modules.enclosure ?? 0} мод.</span>
+              <span>Сейчас: <b>{shown}</b> {plural(shown, 'точка', 'точки', 'точек')}, <b>{groupsN}</b> {plural(groupsN, 'группа', 'группы', 'групп')}, щит {derived.panel?.modules.enclosure ?? 0} мод.</span>
               {live && (live.points !== 0 || live.groups !== 0) && (
                 <span className="chg">
                   {[live.points && `${live.points > 0 ? '+' : '−'}${Math.abs(live.points)} ${plural(Math.abs(live.points), 'точка', 'точки', 'точек')}`,
@@ -494,14 +498,13 @@ export function App() {
           </StepPanel>
         );
       case 'result': {
-        const pointsN = pts.filter((p) => p.kind !== 'blank').length;
         return (
           <StepPanel step={step} title="Проект готов" onBack={back}
             hint="Точки на плане: розетки, выключатели, свет. Наведите на точку — подсказка; щит, группы и кабель — на листах проекта.">
             {derived.panel ? (
               <ul className="plain result-stats">
-                <li><b>{pointsN}</b> точек в {rooms.length} помещениях</li>
-                <li><b>{derived.panel.circuits.length}</b> групп, щит на <b>{derived.panel.modules.enclosure}</b> модулей</li>
+                <li><b>{shown}</b> {plural(shown, 'точка', 'точки', 'точек')} в {rooms.length} {plural(rooms.length, 'помещении', 'помещениях', 'помещениях')}</li>
+                <li><b>{groupsN}</b> {plural(groupsN, 'группа', 'группы', 'групп')}, щит на <b>{derived.panel.modules.enclosure}</b> модулей</li>
                 <li>кабель ≈ <b>{derived.panel.cable.reduce((s, c) => s + c.meters, 0)}</b> м, распаечных коробок {derived.routing?.boxes.length ?? 0}</li>
               </ul>
             ) : <p className="warn">Проект не собран: {derived.error ?? 'нет помещений'}.</p>}
@@ -525,6 +528,8 @@ export function App() {
   };
 
   const pts = derived.placement?.points ?? [];
+  const shown = pts.filter((p) => p.kind !== 'blank').length;
+  const groupsN = derived.panel?.circuits.length ?? 0;
   // Изменения в реальном времени (шаг «Анкета»): после каждой правки — какие точки появились
   // (пульсируют на плане) и на сколько поменялись точки и группы.
   const lastPts = useRef<{ keys: Set<string>; n: number; groups: number } | null>(null);
@@ -610,7 +615,7 @@ export function App() {
           <iframe title="Листы проекта" srcDoc={sheetsHtml} />
         </main>
       ) : (
-        <main className={`work${tool === 'furniture' || tool === 'light' ? ' wide-tools' : ''}${wizard && !STEP_TOOLS[wizard.step].length ? ' no-tools' : ''}`}>
+        <main className={`work${tool === 'furniture' || tool === 'light' ? ' wide-tools' : ''}${!wizard && ui === 'pro' && tab === 'panel' ? ' wide-side' : ''}${wizard && !STEP_TOOLS[wizard.step].length ? ' no-tools' : ''}`}>
           {(!wizard || STEP_TOOLS[wizard.step].length > 0) && (
           <nav className="tools">
             {TOOLS.filter((t) => !wizard || STEP_TOOLS[wizard.step].includes(t.id)).map((t) => (
@@ -679,7 +684,7 @@ export function App() {
               ) : review ? (
                 <span>Проверка распознанного плана: {project.plan.rooms.length} помещ., мебели {project.plan.furniture.length}. Электрика появится после подтверждения.</span>
               ) : (
-                <span>{project.plan.rooms.length} помещ. · {pts.filter((p) => p.kind !== 'blank').length} точек · {derived.panel?.circuits.length ?? 0} групп{derived.panel ? ` · щит ${derived.panel.modules.enclosure} мод. · кабель ${derived.panel.cable.reduce((s, c) => s + c.meters, 0)} м · коробок ${derived.routing?.boxes.length ?? 0}` : ''}{warnings.length ? ` · ` : ''}{warnings.length > 0 && <button className="link warn" onClick={() => setTab('points')}>замечаний: {warnings.length}</button>}</span>
+                <span>{project.plan.rooms.length} помещ. · {shown} {plural(shown, 'точка', 'точки', 'точек')} · {groupsN} {plural(groupsN, 'группа', 'группы', 'групп')}{derived.panel ? ` · щит ${derived.panel.modules.enclosure} мод. · кабель ${derived.panel.cable.reduce((s, c) => s + c.meters, 0)} м · коробок ${derived.routing?.boxes.length ?? 0}` : ''}{warnings.length ? ` · ` : ''}{warnings.length > 0 && <button className="link warn" onClick={() => setTab('points')}>замечаний: {warnings.length}</button>}</span>
               )}
               <span className="muted">Колесо — масштаб, Alt/правая кнопка — сдвиг, Del — удалить, Esc — выбор</span>
             </div>

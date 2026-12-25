@@ -3,6 +3,7 @@
 //   npm run web                                  # в одном терминале
 //   node tools/showcase/capture.mts              # всё: demo (готовый проект) и path (путь по шагам)
 //   node tools/showcase/capture.mts demo
+//   PLAN=datasets/synth/L05-color.png OUT=/tmp/try node tools/showcase/capture.mts path   # примерить другой план
 //   .venv/bin/python tools/showcase/gif.py       # кадры → docs/images/demo.gif
 //
 // Для path нужна модель зрения в LM Studio (см. README); план — из своего синтетического набора.
@@ -13,10 +14,10 @@ import { openChrome, sleep } from './chrome.mts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const URL_ = process.env.APP_URL ?? 'http://localhost:5173/';
-const IMAGES = join(ROOT, 'docs/images');
+const IMAGES = resolve(ROOT, process.env.OUT ?? 'docs/images');
 const DEMO = join(ROOT, 'docs/demo');
-const FRAMES = join(ROOT, 'packages/engine/out/frames');
-const PLAN = join(ROOT, 'datasets/synth/L04-developer.png');
+const FRAMES = process.env.OUT ? join(IMAGES, 'frames') : join(ROOT, 'packages/engine/out/frames');
+const PLAN = resolve(ROOT, process.env.PLAN ?? 'datasets/synth/L03-developer.png');
 const only = process.argv[2];
 
 /** Готовый демо-проект: редактор, щит, листы, PDF. */

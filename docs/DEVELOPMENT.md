@@ -55,7 +55,7 @@ npm run eval:holdout
 ```
 
 Настоящие планы, собранный датасет и веса моделей в репозиторий не входят: это чужие картинки и большие файлы.
-Инструменты для них — `tools/scrape`, `tools/webdata`, `tools/realset`, `tools/train`.
+Инструменты разметки, отбора и обучения — `tools/webdata`, `tools/realset`, `tools/train`.
 
 ## Скриншоты для README
 

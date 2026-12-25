@@ -1,12 +1,13 @@
 // Комплект листов A3 в оформлении СПДС (см. docs/DRAWING.md).
 // Каждый лист — SVG 420×297 мм; единица координат — мм на бумаге.
 
-import { areaM2, centroid, furnitureCorners, normalizePolygon, offsetPolygon, roomOpenings, roomWalls, wallByRef, wallPoint, type Wall } from '../plan/geometry.js';
+import { areaM2, centroid, furnitureCorners, normalizePolygon, offsetPolygon, pointInPolygon, roomOpenings, roomWalls, wallByRef, wallPoint, type Wall } from '../plan/geometry.js';
 import type { Plan, Pt, Room, WallFurniture } from '../plan/model.js';
 import type { ElectricPoint, Placement } from '../placement/engine.js';
 import type { PointKind } from '../placement/rules.js';
 import type { PanelResult } from '../panel/build.js';
 import { KIND_NAMES, LINE, ceilingLightPlan, spotLightPlan, frontIcon, planSymbol } from './ugo.js';
+import { LABEL_SIZE, boxOf, idRange, overlap, placeLabels, symbolExtent, type Box, type LabelRequest, type PlacedLabel } from './labels.js';
 import { briefSummary, resolveBrief, type Brief } from '../plan/brief.js';
 import { circuitIdOf } from '../placement/circuits.js';
 import type { Routing } from '../placement/routing.js';
@@ -182,9 +183,9 @@ function levelMark(x: number, y: number, mm: number, dir: 1 | -1 = 1): string {
 
 // ---------------------------------------------------------------- план
 
-interface PlanView { s: number; ox: number; oy: number }
+export interface PlanView { s: number; ox: number; oy: number }
 
-function fitPlan(plan: Plan, box: { x: number; y: number; w: number; h: number }): PlanView {
+export function fitPlan(plan: Plan, box: { x: number; y: number; w: number; h: number }): PlanView {
   const pts = plan.rooms.flatMap((r) => r.polygon);
   const minX = Math.min(...pts.map((p) => p.x)) - 400;
   const minY = Math.min(...pts.map((p) => p.y)) - 400;
@@ -289,28 +290,82 @@ function clusters(points: ElectricPoint[]): ElectricPoint[][] {
   return res;
 }
 
-const idRange = (cl: ElectricPoint[]) => cl.length > 1 ? `${cl[0]!.id}…${cl[cl.length - 1]!.id.split('.').pop()}` : cl[0]!.id;
 const hLabel = (p: ElectricPoint) => p.reveal ? `откос +${p.reveal.fromSillMm}` : `h ${p.heightMm}`;
 
-function planLabels(plan: Plan, v: PlanView, pts: ElectricPoint[]): string {
-  const parts: string[] = [];
-  const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  for (const cl of clusters(pts)) {
+/** Рамка значка точки на бумаге. */
+function symbolBox(plan: Plan, v: PlanView, p: ElectricPoint): Box | null {
+  const { at, wall } = pointPlanXY(plan, p);
+  const o = P(v, at);
+  if (p.kind === 'ceiling-light') { const r = p.lightKind === 'spot' ? 1.3 : 2.2; return { x0: o.x - r, y0: o.y - r, x1: o.x + r, y1: o.y + r }; }
+  const e = symbolExtent(p.kind);
+  if (!wall || !e) return null;
+  const k = p.reveal ? -1 : 1;
+  const shift = p.reveal ? -120 / v.s : 0;
+  const q = (u: number, d: number) => ({ x: o.x + wall.inward.x * shift + k * (wall.dir.x * u + wall.inward.x * d), y: o.y + wall.inward.y * shift + k * (wall.dir.y * u + wall.inward.y * d) });
+  return boxOf([q(e.u0, e.v0), q(e.u1, e.v1)]);
+}
+
+/** Подписи точек листа: visible — все значки листа, labelled — те, что подписываем. */
+export function planLabelLayout(plan: Plan, v: PlanView, visible: ElectricPoint[], labelled: ElectricPoint[]): { labels: PlacedLabel[]; symbols: Box[] } {
+  const symbols = visible.map((p) => symbolBox(plan, v, p)).filter((b): b is Box => !!b);
+  const hard = [...symbols];
+  const polys = new Map(plan.rooms.map((r) => [r.id, normalizePolygon(r.polygon).map((p) => P(v, p))]));
+  for (const room of plan.rooms) {
+    const c = P(v, centroid(normalizePolygon(room.polygon)));
+    const w = Math.max(room.name.length * 3 * 0.5, 9);
+    hard.push({ x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - 9.6, y1: c.y - 3.4 });
+    for (const w of roomWalls(room)) {
+      const p = P(v, wallPoint(w, 0, 0));
+      const q = { x: p.x + (w.dir.x + w.inward.x) * 1.6, y: p.y + (w.dir.y + w.inward.y) * 1.6 };
+      hard.push({ x0: q.x - 0.7, x1: q.x + 0.7, y0: q.y - 0.9, y1: q.y + 0.9 });
+    }
+  }
+  if (plan.panelAt) {
+    const o = P(v, plan.panelAt.at);
+    hard.push({ x0: o.x - 2.6, x1: o.x + 2.6, y0: o.y - 4, y1: o.y + 1.1 });
+  }
+  // Контуры мебели — тонкие линии, пересекать можно, но лучше не надо.
+  const soft: Pt[] = [];
+  for (const f of plan.furniture) {
+    const room = plan.rooms.find((r) => r.id === f.room);
+    if (!room) continue;
+    const q = furnitureCorners(wallByRef(room, f.wall), f).map((p) => P(v, p));
+    q.forEach((a, i) => {
+      const b = q[(i + 1) % q.length]!;
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5);
+      for (let k = 0; k < n; k++) soft.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+    });
+  }
+  const reqs: LabelRequest[] = [];
+  for (const cl of clusters(labelled)) {
     const first = cl[0]!;
     const { wall } = pointPlanXY(plan, first);
-    if (!wall) continue;
-    const mid = pointPlanXY(plan, cl[Math.floor(cl.length / 2)]!).at;
-    const off = first.reveal ? -6 : 6.5;
-    let lx = P(v, mid).x + wall.inward.x * off;
-    let ly = P(v, mid).y + wall.inward.y * off;
-    const label = `${idRange(cl)} · ${hLabel(first)}`;
-    const w = label.length * 1.7 * 0.48;
-    let tries = 0;
-    while (boxes.some((b) => lx - w / 2 < b.x1 && lx + w / 2 > b.x0 && ly - 1.7 < b.y1 && ly + 0.4 > b.y0) && tries++ < 8) ly += 2.1;
-    boxes.push({ x0: lx - w / 2, x1: lx + w / 2, y0: ly - 1.7, y1: ly + 0.4 });
-    parts.push(text(lx, ly, label, 1.7, 'middle', 'mark'));
+    const boxes = cl.map((p) => symbolBox(plan, v, p)).filter((b): b is Box => !!b);
+    if (!wall || boxes.length === 0) continue;
+    const a = P(v, pointPlanXY(plan, first).at);
+    const b = P(v, pointPlanXY(plan, cl[cl.length - 1]!).at);
+    const k = first.reveal ? -1 : 1;
+    const poly = polys.get(first.room)!;
+    const shift = first.reveal ? 120 / v.s : 0;
+    reqs.push({
+      text: `${idRange(cl)} · ${hLabel(first)}`,
+      at: { x: (a.x + b.x) / 2 - wall.inward.x * shift, y: (a.y + b.y) / 2 - wall.inward.y * shift },
+      dir: wall.dir,
+      out: { x: k * wall.inward.x, y: k * wall.inward.y },
+      symbol: boxOf(boxes.flatMap((q) => [{ x: q.x0, y: q.y0 }, { x: q.x1, y: q.y1 }])),
+      // Откос подписывается снаружи стены, остальное — внутри своего помещения.
+      allowed: (q) => first.reveal
+        ? ![...polys.values()].some((pp) => overlap(q, boxOf(pp)) > 0)
+        : [[q.x0, q.y0], [q.x1, q.y0], [q.x0, q.y1], [q.x1, q.y1]].every(([x, y]) => pointInPolygon({ x: x!, y: y! }, poly)),
+    });
   }
-  return parts.join('');
+  return { labels: placeLabels(reqs, hard, soft), symbols };
+}
+
+function planLabels(plan: Plan, v: PlanView, visible: ElectricPoint[], labelled = visible): string {
+  return planLabelLayout(plan, v, visible, labelled).labels.map((l) =>
+    (l.leader ? `<line x1="${l.leader[0].x.toFixed(2)}" y1="${l.leader[0].y.toFixed(2)}" x2="${l.leader[1].x.toFixed(2)}" y2="${l.leader[1].y.toFixed(2)}" class="leader"/>` : '') +
+    text(l.x, l.y, l.text, LABEL_SIZE, 'middle', 'mark')).join('');
 }
 
 /** Линии управления светом: от выключателя к светильникам его группы (пунктир). */
@@ -452,7 +507,7 @@ export function renderProject(plan: Plan, placement: Placement, panel: PanelResu
   sheets.push({
     title: 'План освещения',
     body: () => text(area.x, area.y - 5, `План расположения светильников и выключателей. М 1:${v.s}`, 3.5, 'start', 'b') +
-      planBase(plan, v) + controlLines(plan, v, lightPts) + lightPts.map((p) => symbolAt(plan, v, p)).join('') + planLabels(plan, v, lightPts.filter((p) => p.kind !== 'ceiling-light')) +
+      planBase(plan, v) + controlLines(plan, v, lightPts) + lightPts.map((p) => symbolAt(plan, v, p)).join('') + planLabels(plan, v, lightPts, lightPts.filter((p) => p.kind !== 'ceiling-light')) +
       legend(FRAME.x1 - 92, area.y + 4, [...LIGHT_KINDS, 'cable-outlet']) +
       text(FRAME.x1 - 92, area.y + 52, 'Пунктир — связь выключателя со светильниками', 2, 'start', 'muted') +
       text(FRAME.x1 - 92, area.y + 56, 'его группы. Подписи: позиции · высота, мм.', 2, 'start', 'muted'),

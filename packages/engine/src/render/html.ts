@@ -1,6 +1,7 @@
 // Отчёт проекта в HTML: план с точками, развёртки стен с координатами В/Д (в см), таблицы точек и щита.
 // Без зависимостей: строки SVG собираются вручную.
 
+import { idRange } from './labels.js';
 import { furnitureCenter, furnitureCorners, normalizePolygon, roomOpenings, roomWalls, wallByRef, wallPoint, type Wall } from '../plan/geometry.js';
 import type { Plan, Room, WallFurniture } from '../plan/model.js';
 import type { ElectricPoint, Placement } from '../placement/engine.js';
@@ -181,7 +182,7 @@ function elevationSvg(plan: Plan, room: Room, w: Wall, points: ElectricPoint[]):
   for (const cl of clusters) {
     for (const q of cl) parts.push(glyph(q.p, q.x, y(q.h), 34));
     const first = cl.reduce((a, b) => (a.x <= b.x ? a : b));
-    const ids = cl.length > 1 ? `${cl[0]!.p.id}…${cl[cl.length - 1]!.p.id.split('.').pop()}` : first.p.id;
+    const ids = idRange(cl.map((q) => q.p));
     const label = first.p.reveal ? `${ids} · откос +${cm(first.p.reveal.fromSillMm)}` : `${ids} · В${cm(first.h)} Д${cm(first.p.dMm ?? 0)}`;
     const cx = (cl[0]!.x + cl[cl.length - 1]!.x) / 2;
     const wTxt = label.length * 40;

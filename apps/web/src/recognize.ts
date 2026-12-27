@@ -5,9 +5,12 @@ import { recognizePlan, type AskVlm, type RecognizedPlan, type WallFurniture } f
 import type { Underlay } from './underlay';
 
 const URL_KEY = 'el-prot:vlm-url';
-/** Адрес OpenAI-совместимого сервера. По умолчанию — прокси dev-сервера на LM Studio. */
+/** Онлайн-демо (GitHub Pages): только статические файлы, модели зрения рядом нет. */
+export const ONLINE_DEMO = import.meta.env.VITE_ONLINE_DEMO === '1';
+const DEFAULT_URL = ONLINE_DEMO ? '' : '/lmstudio';
+/** Адрес OpenAI-совместимого сервера. По умолчанию — прокси dev-сервера на LM Studio; в онлайн-демо пусто. */
 export function vlmUrl(): string {
-  try { return localStorage.getItem(URL_KEY) || '/lmstudio'; } catch { return '/lmstudio'; }
+  try { return localStorage.getItem(URL_KEY) || DEFAULT_URL; } catch { return DEFAULT_URL; }
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -84,8 +87,9 @@ export async function recognizeUnderlay(u: Underlay & { kind: 'image' }, onProgr
   let vlmSkipped: string | undefined;
   let model: string | null = null;
   try {
-    model = await findVisionModel(signal);
-    if (!model) vlmSkipped = 'в LM Studio не загружена модель зрения (например, qwen/qwen3-vl-8b)';
+    if (vlmUrl()) model = await findVisionModel(signal);
+    if (!vlmUrl()) vlmSkipped = 'в онлайн-демо нет модели зрения';
+    else if (!model) vlmSkipped = 'в LM Studio не загружена модель зрения (например, qwen/qwen3-vl-8b)';
   } catch (e) {
     if (signal?.aborted) throw e;
     vlmSkipped = `модель недоступна: ${e instanceof Error ? e.message : e}`;

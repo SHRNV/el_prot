@@ -324,3 +324,13 @@ summary { cursor: pointer; font-weight: 600; }
 .live-delta .chg { font-weight: 600; color: var(--accent); }
 .step-panel .quiz > h3:first-child, .step-panel .quiz > h3:first-child + .hint { display: none; }
 .step-panel .quiz { padding: 0; }
+/* Телефон: рабочая область прокручивается целиком, инструменты не обрезаются, шаги не перекрывают «В редактор» */
+@media (max-width: 640px) {
+  .work { overflow-y: auto; grid-template-rows: auto auto auto; }
+  .tools { overflow: visible; align-items: center; }
+  .side, .side-body { max-height: none; min-height: auto; overflow: visible; }
+  .stepper { gap: 6px; padding: 6px 8px; }
+  .stepper ol { flex: 1 0 auto; gap: 0; }
+  .stepper li button { padding: 4px 3px; }
+  .stepper li.on button { padding-right: 8px; }
+}

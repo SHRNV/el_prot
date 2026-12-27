@@ -65,8 +65,8 @@ export async function exportPdf(
     const sheets = Array.from(doc.querySelectorAll<SVGSVGElement>('svg.a3'));
     const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
     const [regular, bold] = await Promise.all([
-      fontBase64('/fonts/PT_Sans-Narrow-Web-Regular.ttf'),
-      fontBase64('/fonts/PT_Sans-Narrow-Web-Bold.ttf'),
+      fontBase64(`${import.meta.env.BASE_URL}fonts/PT_Sans-Narrow-Web-Regular.ttf`),
+      fontBase64(`${import.meta.env.BASE_URL}fonts/PT_Sans-Narrow-Web-Bold.ttf`),
     ]);
     pdf.addFileToVFS('PTSansNarrow-Regular.ttf', regular);
     pdf.addFont('PTSansNarrow-Regular.ttf', FONT, 'normal');

@@ -11,6 +11,8 @@ const lmstudio = {
 };
 
 export default defineConfig({
+  // Относительные пути: сборка работает и в корне сайта, и в подпапке (GitHub Pages — /el_prot/).
+  base: './',
   plugins: [react()],
   server: { proxy: lmstudio },
   preview: { proxy: lmstudio },

@@ -11,7 +11,7 @@ import { exportPdf } from './pdf';
 import {
   importDxf, importImage, loadUnderlay, moveUnderlay, saveUnderlay, scaleUnderlay, underlaySnapPoints, type Underlay,
 } from './underlay';
-import { recognizeUnderlay } from './recognize';
+import { ONLINE_DEMO, recognizeUnderlay } from './recognize';
 import { RecognitionReview, type ReviewState } from './RecognitionReview';
 import { Onboarding, onboardingSeen } from './Onboarding';
 import { STEPS, STEP_TOOLS, StartWindow, StepPanel, Stepper, goStep, loadWizard, prevStep, saveWizard, type Step, type WizardState } from './Wizard';
@@ -245,7 +245,7 @@ export function App() {
         const w = all.length ? Math.max(...all.map((p) => p.x)) - Math.min(...all.map((p) => p.x)) + 2000 : 12000;
         setUnderlay(await importImage(file.name, file, w));
         if (wizard) { go('scale'); setFitKey((k) => k + 1); }
-        else alert('Картинка загружена. Нажмите «Распознать план» — помещения, двери и окна найдутся автоматически (подписи читает локальная модель в LM Studio). Или обведите план вручную, задав масштаб по 2 точкам.');
+        else alert('Картинка загружена. Нажмите «Распознать план» — помещения, двери и окна найдутся автоматически (' + (ONLINE_DEMO ? 'подписи и мебель онлайн-демо не читает' : 'подписи читает локальная модель в LM Studio') + '). Или обведите план вручную, задав масштаб по 2 точкам.');
       }
     } catch (e) {
       alert(`Не удалось загрузить подложку: ${e instanceof Error ? e.message : e}`);
@@ -420,11 +420,11 @@ export function App() {
         const img = underlay?.kind === 'image' ? underlay : null;
         return (
           <StepPanel step={step} title="Масштаб" onBack={back}
-            hint={underlay?.kind === 'dxf' ? 'Чертёж DXF — размеры уже в миллиметрах.' : 'Если на плане подписаны площади помещений, масштаб определится сам при распознавании. Иначе — проведите линию по известному размеру: подписанной стене или ширине окна.'}
+            hint={underlay?.kind === 'dxf' ? 'Чертёж DXF — размеры уже в миллиметрах.' : ONLINE_DEMO ? 'Проведите линию по известному размеру: подписанной стене или ширине окна. Без этого масштаб определится приблизительно, по ширине дверей.' : 'Если на плане подписаны площади помещений, масштаб определится сам при распознавании. Иначе — проведите линию по известному размеру: подписанной стене или ширине окна.'}
             next={{ label: 'Далее: распознавание', onClick: () => go('recognize') }}>
             {img && (
               <>
-                <p className={img.calibrated ? '' : 'muted'}>{img.calibrated ? `Масштаб задан: ширина картинки ${(img.widthMm / 1000).toFixed(2).replace('.', ',')} м.` : 'Масштаб пока не задан — определим по подписанным площадям.'}</p>
+                <p className={img.calibrated ? '' : 'muted'}>{img.calibrated ? `Масштаб задан: ширина картинки ${(img.widthMm / 1000).toFixed(2).replace('.', ',')} м.` : ONLINE_DEMO ? 'Масштаб пока не задан — определим приблизительно, по дверям.' : 'Масштаб пока не задан — определим по подписанным площадям.'}</p>
                 <div className="step-actions">
                   <button type="button" className={tool === 'calibrate' ? 'on' : ''} onClick={() => setTool('calibrate')}>Указать по известному размеру</button>
                 </div>
@@ -438,7 +438,9 @@ export function App() {
         return (
           <StepPanel step={step} title="Распознавание" onBack={back}
             hint={underlay?.kind === 'image'
-              ? 'Найдём стены, помещения, двери и окна, прочитаем подписи площадей и найдём нарисованную мебель. Модель зрения работает у вас на компьютере (LM Studio); без неё распознаются только стены.'
+              ? ONLINE_DEMO
+                ? 'Найдём стены, помещения, двери и окна — прямо в браузере, картинка никуда не отправляется. Подписи и мебель онлайн-демо не читает: для этого нужна модель зрения на компьютере. Чтобы размеры были точными, вернитесь на шаг «Масштаб» и укажите известный размер.'
+                : 'Найдём стены, помещения, двери и окна, прочитаем подписи площадей и найдём нарисованную мебель. Модель зрения работает у вас на компьютере (LM Studio); без неё распознаются только стены.'
               : 'Помещения из чертежа DXF уже на плане (если были в чертеже). Дальше — проверить и поправить.'}
             next={{ label: 'Далее: помещения', onClick: () => go('rooms'), disabled: rooms.length ? undefined : 'Распознайте план или нарисуйте помещения вручную' }}>
             {underlay?.kind === 'image' && (recog
@@ -641,7 +643,7 @@ export function App() {
                 <input type="range" min={0.1} max={1} step={0.05} value={underlay.opacity} onChange={(e) => setUnderlay({ ...underlay, opacity: Number(e.target.value) }, false)} onMouseUp={() => saveUnderlay(underlay)} title="Прозрачность" />
                 {underlay.kind === 'image' && (recog
                   ? <div className="recog"><span className="spinner" />{recog.status}<button onClick={() => recog.abort.abort()}>Стоп</button></div>
-                  : <button className="primary" onClick={() => void onRecognize()} title="Найти стены, помещения, двери и окна; подписи и размеры прочитает локальная модель Qwen3-VL в LM Studio">Распознать план</button>)}
+                  : <button className="primary" onClick={() => void onRecognize()} title={ONLINE_DEMO ? 'Найти стены, помещения, двери и окна' : 'Найти стены, помещения, двери и окна; подписи и размеры прочитает локальная модель Qwen3-VL в LM Studio'}>Распознать план</button>)}
                 <button className={tool === 'calibrate' ? 'on' : ''} onClick={() => setTool('calibrate')}>Масштаб по 2 точкам</button>
                 <button className={tool === 'underlay' ? 'on' : ''} onClick={() => setTool('underlay')}>Сдвинуть подложку</button>
                 <button className="danger" onClick={() => { if (confirm('Убрать подложку?')) setUnderlay(null); }}>Убрать</button>
